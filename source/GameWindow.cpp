@@ -25,6 +25,10 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 #include "opengl.h"
 #include "SDL.h"
 
+#ifdef ES_VITA
+#include <psp2/kernel/processmgr.h>
+#endif
+
 #include <cstring>
 #include <sstream>
 #include <string>
@@ -33,8 +37,13 @@ using namespace std;
 
 namespace {
 	// The minimal screen resolution requirements.
+#ifdef ES_VITA
+	constexpr int minWidth = 960;
+	constexpr int minHeight = 544;
+#else
 	constexpr int minWidth = 1024;
 	constexpr int minHeight = 768;
+#endif
 
 	SDL_Window *mainWindow = nullptr;
 	SDL_GLContext context = nullptr;
@@ -132,10 +141,21 @@ bool GameWindow::Init(bool headless)
 	}
 
 	// This needs to be called before any other SDL commands.
+#ifdef ES_VITA
+	SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");
+	if(!checkSDL(SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER | SDL_INIT_JOYSTICK)))
+#else
 	if(!checkSDL(SDL_Init(SDL_INIT_VIDEO)))
+#endif
 		return false;
 
 	// Get details about the current display.
+#ifdef ES_VITA
+	SDL_DisplayMode mode{};
+	mode.w = minWidth;
+	mode.h = minHeight;
+	mode.refresh_rate = 60;
+#else
 #ifdef ES_USE_SDL3
 	SDL_DisplayID primaryDisplay = SDL_GetPrimaryDisplay();
 	if(primaryDisplay == 0)
@@ -160,6 +180,7 @@ bool GameWindow::Init(bool headless)
 		return false;
 	}
 #endif
+#endif
 	if(mode.refresh_rate && mode.refresh_rate < 60)
 		Logger::Log("Low monitor frame rate detected (" + to_string(mode.refresh_rate) + ")."
 			" The game will run more slowly.", Logger::Level::WARNING);
@@ -173,6 +194,10 @@ bool GameWindow::Init(bool headless)
 			+ ", while your resolution is " + to_string(maxWidth) + 'x' + to_string(maxHeight) + '.',
 			Logger::Level::WARNING);
 
+#ifdef ES_VITA
+	int windowWidth = minWidth;
+	int windowHeight = minHeight;
+#else
 	int windowWidth = maxWidth - 100;
 	int windowHeight = maxHeight - 100;
 
@@ -183,17 +208,24 @@ bool GameWindow::Init(bool headless)
 		windowWidth = min(windowWidth, Screen::RawWidth());
 		windowHeight = min(windowHeight, Screen::RawHeight());
 	}
+#endif
 
+#ifndef ES_VITA
 	if(!Preferences::Has(Preferences::BLOCK_SCREEN_SAVER))
 		SDL_EnableScreenSaver();
+#endif
 
 	// Settings that must be declared before the window creation.
+#ifdef ES_VITA
+	Uint32 flags = SDL_WINDOW_OPENGL;
+#else
 	Uint32 flags = SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI;
 
 	if(Preferences::Has(Preferences::FULLSCREEN))
 		flags |= SDL_WINDOW_FULLSCREEN_DESKTOP;
 	else if(Preferences::Has(Preferences::SCREEN_MAXIMIZED))
 		flags |= SDL_WINDOW_MAXIMIZED;
+#endif
 
 	// The main window spawns visibly at this point.
 #ifdef ES_USE_SDL3
@@ -228,6 +260,10 @@ bool GameWindow::Init(bool headless)
 	SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
 	SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
 	SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
+#ifdef ES_VITA
+	SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 2);
+	SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
+#endif
 #else
 	SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
 #endif
@@ -363,6 +399,9 @@ void GameWindow::Quit()
 
 void GameWindow::Step()
 {
+#ifdef ES_VITA
+	sceKernelPowerTick(SCE_KERNEL_POWER_TICK_DEFAULT);
+#endif
 	SDL_GL_SwapWindow(mainWindow);
 }
 
@@ -511,6 +550,9 @@ bool GameWindow::IsFullscreen()
 
 void GameWindow::ToggleFullscreen()
 {
+#ifdef ES_VITA
+	return;
+#else
 	// This will generate a window size change event,
 	// no need to adjust the viewport here.
 	if(IsFullscreen())
@@ -524,16 +566,19 @@ void GameWindow::ToggleFullscreen()
 	}
 	else
 		SDL_SetWindowFullscreen(mainWindow, SDL_WINDOW_FULLSCREEN_DESKTOP);
+#endif
 }
 
 
 
 void GameWindow::ToggleBlockScreenSaver()
 {
+#ifndef ES_VITA
 	if(SDL_IsScreenSaverEnabled())
 		SDL_DisableScreenSaver();
 	else
 		SDL_EnableScreenSaver();
+#endif
 }
 
 
@@ -545,6 +590,7 @@ void GameWindow::ExitWithError(const string &message, bool doPopUp)
 	checkSDLerror();
 
 	// Show the error message in a message box.
+#ifndef ES_VITA
 	if(doPopUp)
 	{
 		SDL_MessageBoxData box;
@@ -568,6 +614,9 @@ void GameWindow::ExitWithError(const string &message, bool doPopUp)
 		int result = 0;
 		SDL_ShowMessageBox(&box, &result);
 	}
+#else
+	(void)doPopUp;
+#endif
 
 	GameWindow::Quit();
 }

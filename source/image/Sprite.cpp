@@ -34,8 +34,12 @@ namespace {
 				&& buffer.Width() * buffer.Height() >= 1000000)))
 			buffer.ShrinkToHalfSize();
 
-		// Upload the images as a single array texture.
+		// Upload the images as a single texture.
+#ifdef ES_VITA
+		int type = GL_TEXTURE_2D;
+#else
 		int type = OpenGL::HasTexture2DArraySupport() ? GL_TEXTURE_2D_ARRAY : GL_TEXTURE_3D;
+#endif
 		glGenTextures(1, target);
 		glBindTexture(type, *target);
 
@@ -45,6 +49,7 @@ namespace {
 		glTexParameteri(type, GL_TEXTURE_MAG_FILTER, filter);
 		glTexParameteri(type, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
 		glTexParameteri(type, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+#ifndef ES_VITA
 		if(type == GL_TEXTURE_3D)
 			glTexParameteri(type, GL_TEXTURE_WRAP_R, GL_CLAMP_TO_EDGE);
 
@@ -80,6 +85,29 @@ namespace {
 					+ " to fit within hardware limits. The new dimensions: W = " + to_string(buffer.Width())
 					+ ", H = " + to_string(buffer.Height()) + '.', Logger::Level::INFO);
 #endif
+#endif
+
+#ifdef ES_VITA
+		GLint maxTextureSize = 0;
+		glGetIntegerv(GL_MAX_TEXTURE_SIZE, &maxTextureSize);
+		while(buffer.Height() * buffer.Frames() > maxTextureSize)
+		{
+			if(!buffer.ShrinkToHalfSize())
+				break;
+		}
+		if(buffer.Height() * buffer.Frames() > maxTextureSize)
+		{
+			Logger::Log("Sprite \"" + name + "\" exceeds the Vita texture size limit.",
+				Logger::Level::WARNING);
+			glBindTexture(type, 0);
+			glDeleteTextures(1, target);
+			*target = 0;
+			buffer.Clear();
+			return;
+		}
+		glTexImage2D(type, 0, GL_RGBA, buffer.Width(), buffer.Height() * buffer.Frames(),
+			0, GL_RGBA, GL_UNSIGNED_BYTE, buffer.Pixels());
+#else
 			// Upload the image data.
 			glTexImage3D(type, 0, GL_RGBA8, // target, mipmap level, internal format,
 				buffer.Width(), buffer.Height(), buffer.Frames(), // width, height, depth,
@@ -90,6 +118,7 @@ namespace {
 			Logger::Log("Sprite \"" + name + "\" could not be uploaded to the GPU. Dimensions: W = "
 				+ to_string(buffer.Width()) + ", H = " + to_string(buffer.Height())
 				+ ", D = " + to_string(buffer.Frames()) + '.', Logger::Level::WARNING);
+#endif
 #endif
 
 		// Unbind the texture.

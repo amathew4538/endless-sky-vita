@@ -25,14 +25,24 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 // aliasing effects between the two.
 
 precision mediump float;
-precision mediump sampler2DArray;
-
-uniform sampler2DArray tex;
 uniform float frame;
 uniform float frameCount;
 uniform vec4 color;
 uniform vec2 off;
 const vec4 weight = vec4(.4, .4, .4, 1.);
+
+#ifdef ES_VITA
+uniform sampler2D tex;
+vec4 sampleSprite(vec2 coord, float layer) {
+	return texture2D(tex, vec2(coord.x, (coord.y + layer) / frameCount));
+}
+#else
+precision mediump sampler2DArray;
+uniform sampler2DArray tex;
+vec4 sampleSprite(vec2 coord, float layer) {
+	return texture(tex, vec3(coord, layer));
+}
+#endif
 
 in vec2 fragTexCoord;
 out vec4 finalColor;
@@ -44,16 +54,16 @@ float Sobel(float layer) {
 		for(int dx = -1; dx <= 1; ++dx)
 		{
 			vec2 center = fragTexCoord + .618034 * off * vec2(dx, dy);
-			float nw = dot(texture(tex, vec3(center + vec2(-off.x, -off.y), layer)), weight);
-			float ne = dot(texture(tex, vec3(center + vec2(off.x, -off.y), layer)), weight);
-			float sw = dot(texture(tex, vec3(center + vec2(-off.x, off.y), layer)), weight);
-			float se = dot(texture(tex, vec3(center + vec2(off.x, off.y), layer)), weight);
+			float nw = dot(sampleSprite(center + vec2(-off.x, -off.y), layer), weight);
+			float ne = dot(sampleSprite(center + vec2(off.x, -off.y), layer), weight);
+			float sw = dot(sampleSprite(center + vec2(-off.x, off.y), layer), weight);
+			float se = dot(sampleSprite(center + vec2(off.x, off.y), layer), weight);
 			float h = nw + sw - ne - se + 2.f * (
-				dot(texture(tex, vec3(center + vec2(-off.x, 0.f), layer)), weight)
-				- dot(texture(tex, vec3(center + vec2(off.x, 0.f), layer)), weight));
+				dot(sampleSprite(center + vec2(-off.x, 0.f), layer), weight)
+				- dot(sampleSprite(center + vec2(off.x, 0.f), layer), weight));
 			float v = nw + ne - sw - se + 2.f * (
-				dot(texture(tex, vec3(center + vec2(0.f, -off.y), layer)), weight)
-				- dot(texture(tex, vec3(center + vec2(0.f, off.y), layer)), weight));
+				dot(sampleSprite(center + vec2(0.f, -off.y), layer), weight)
+				- dot(sampleSprite(center + vec2(0.f, off.y), layer), weight));
 			sum += h * h + v * v;
 		}
 	}

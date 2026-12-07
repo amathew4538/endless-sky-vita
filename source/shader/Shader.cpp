@@ -24,6 +24,18 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 
 using namespace std;
 
+namespace {
+	void ReplaceAll(string &text, const string &from, const string &to)
+	{
+		size_t position = 0;
+		while((position = text.find(from, position)) != string::npos)
+		{
+			text.replace(position, from.size(), to);
+			position += to.size();
+		}
+	}
+}
+
 
 
 void Shader::Load(const char *vertex, const char *fragment)
@@ -103,6 +115,9 @@ GLuint Shader::Compile(const char *str, GLenum type)
 		static string version;
 		if(version.empty())
 		{
+#ifdef ES_VITA
+			version = "#version 100\n";
+#else
 			version = "#version ";
 			string glsl = reinterpret_cast<const char *>(glGetString(GL_SHADING_LANGUAGE_VERSION));
 			bool found = false;
@@ -123,9 +138,22 @@ GLuint Shader::Compile(const char *str, GLenum type)
 #else
 			version += '\n';
 #endif
+#endif
 		}
 		contents = version + contents;
 	}
+
+#ifdef ES_VITA
+	size_t versionEnd = contents.find('\n');
+	if(versionEnd != string::npos)
+		contents.insert(versionEnd + 1, "#define ES_VITA\n");
+	ReplaceAll(contents, "\nin ", type == GL_VERTEX_SHADER ? "\nattribute " : "\nvarying mediump ");
+	if(type == GL_VERTEX_SHADER)
+		ReplaceAll(contents, "\nout ", "\nvarying mediump ");
+	else
+		ReplaceAll(contents, "\nout vec4 finalColor;", "\n#define finalColor gl_FragColor");
+	ReplaceAll(contents, "texture(", "texture2D(");
+#endif
 
 	const GLchar *cText = contents.c_str();
 	glShaderSource(object, 1, &cText, nullptr);

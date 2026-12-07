@@ -35,7 +35,11 @@ namespace {
 		explicit WorkerThreads(uint64_t threadCount = 0) noexcept
 		{
 			if(!threadCount)
+#ifdef ES_VITA
+				threadCount = 2;
+#else
 				threadCount = max(4u, thread::hardware_concurrency());
+#endif
 			threads.resize(threadCount);
 			for(thread &t : threads)
 				t = thread(&TaskQueue::ThreadLoop);
@@ -59,6 +63,9 @@ namespace {
 
 void TaskQueue::SetWorkerThreadCount(uint64_t count)
 {
+#ifdef ES_VITA
+	count = min<uint64_t>(count, 2);
+#endif
 	if(count == 0 || threads.threads.size() == count)
 		return;
 

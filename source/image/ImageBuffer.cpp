@@ -19,7 +19,9 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 #include "ImageFileData.h"
 #include "../Logger.h"
 
+#ifndef ES_VITA
 #include <avif/avif.h>
+#endif
 #include <jpeglib.h>
 #include <png.h>
 
@@ -34,20 +36,29 @@ using namespace std;
 namespace {
 	const set<string> PNG_EXTENSIONS{".png"};
 	const set<string> JPG_EXTENSIONS{".jpg", ".jpeg", ".jpe"};
-	const set<string> AVIF_EXTENSIONS{".avif", ".avifs"};
 	const set<string> IMAGE_EXTENSIONS = []()
 	{
 		set<string> extensions(PNG_EXTENSIONS);
 		extensions.insert(JPG_EXTENSIONS.begin(), JPG_EXTENSIONS.end());
+#ifndef ES_VITA
+		const set<string> AVIF_EXTENSIONS{".avif", ".avifs"};
 		extensions.insert(AVIF_EXTENSIONS.begin(), AVIF_EXTENSIONS.end());
+#endif
 		return extensions;
 	}();
+#ifndef ES_VITA
+	const set<string> AVIF_EXTENSIONS{".avif", ".avifs"};
 	const set<string> IMAGE_SEQUENCE_EXTENSIONS = AVIF_EXTENSIONS;
+#else
+	const set<string> IMAGE_SEQUENCE_EXTENSIONS;
+#endif
 
 	bool ReadPNG(const filesystem::path &path, ImageBuffer &buffer, int frame, bool onlyDimensions);
 	bool ReadJPG(const filesystem::path &path, ImageBuffer &buffer, int frame, bool onlyDimensions);
+#ifndef ES_VITA
 	int ReadAVIF(const filesystem::path &path, ImageBuffer &buffer, int frame, bool alphaPreMultiplied,
 		bool onlyDimensions);
+#endif
 	void Premultiply(ImageBuffer &buffer, int frame, BlendingMode blend);
 }
 
@@ -213,7 +224,10 @@ int ImageBuffer::Read(const ImageFileData &data, int frame, bool onlyDimensions)
 	// First, make sure this is a supported file.
 	bool isPNG = PNG_EXTENSIONS.contains(data.extension);
 	bool isJPG = JPG_EXTENSIONS.contains(data.extension);
-	bool isAVIF = AVIF_EXTENSIONS.contains(data.extension);
+	bool isAVIF = false;
+#ifndef ES_VITA
+	isAVIF = AVIF_EXTENSIONS.contains(data.extension);
+#endif
 
 	if(!isPNG && !isJPG && !isAVIF)
 		return false;
@@ -225,7 +239,11 @@ int ImageBuffer::Read(const ImageFileData &data, int frame, bool onlyDimensions)
 	else if(isJPG)
 		loaded = ReadJPG(data.path, *this, frame, onlyDimensions);
 	else
+#ifndef ES_VITA
 		loaded = ReadAVIF(data.path, *this, frame, isAlphaPreMultiplied, onlyDimensions);
+#else
+		loaded = 0;
+#endif
 
 	if(loaded <= 0)
 		return 0;
@@ -424,6 +442,7 @@ namespace {
 
 
 
+#ifndef ES_VITA
 	// Read an AVIF file, and return the number of frames. This might be
 	// greater than the number of frames in the file due to frame time corrections.
 	// Since sprite animation properties are not visible here, we take the shortest frame
@@ -556,6 +575,7 @@ namespace {
 
 		return bufferFrameCount;
 	}
+#endif
 
 
 

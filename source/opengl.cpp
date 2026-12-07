@@ -26,7 +26,11 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 #include <cstring>
 
 namespace {
+#ifdef ES_VITA
+	bool hasOpenGL3Support = false;
+#else
 	bool hasOpenGL3Support = true;
+#endif
 	OpenGL::FeatureSupport fboSupport = OpenGL::FeatureSupport::NONE;
 
 	bool HasOpenGLExtension(const char *name)
@@ -49,7 +53,9 @@ void OpenGL::DisableOpenGL3()
 
 bool OpenGL::HasAdaptiveVSyncSupport()
 {
-#ifdef __APPLE__
+#ifdef ES_VITA
+	return false;
+#elif defined(__APPLE__)
 	// macOS doesn't support Adaptive VSync for OpenGL.
 	return false;
 #elif defined(ES_GLES)

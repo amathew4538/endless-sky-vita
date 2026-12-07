@@ -1,5 +1,22 @@
 cmake_minimum_required(VERSION 3.19...4.0)
 
+option(ES_VITA "Build Endless Sky for PlayStation Vita." OFF)
+
+if(ES_VITA)
+	set(ES_USE_VCPKG OFF CACHE BOOL "Use vcpkg to get dependencies." FORCE)
+	set(ES_GLES ON CACHE BOOL "Build the game with OpenGL ES" FORCE)
+	set(ES_USE_SDL3 OFF CACHE BOOL "Use SDL3 instead of SDL2" FORCE)
+	set(BUILD_TESTING OFF CACHE BOOL "Build tests" FORCE)
+	if(NOT CMAKE_TOOLCHAIN_FILE)
+		if(NOT DEFINED ENV{VITASDK})
+			message(FATAL_ERROR "Set VITASDK or pass -DCMAKE_TOOLCHAIN_FILE=<VITASDK>/share/vita.cmake.")
+		endif()
+		set(CMAKE_TOOLCHAIN_FILE "$ENV{VITASDK}/share/vita.cmake" CACHE FILEPATH "VitaSDK toolchain")
+	endif()
+	set(VITA_TITLEID "ENDLSKY01" CACHE STRING "PS Vita application title ID.")
+	set(VITA_VERSION "01.00" CACHE STRING "PS Vita application version.")
+endif()
+
 include(CMakeDependentOption)
 if(UNIX AND NOT APPLE AND NOT ES_STEAM)
 	option(ES_USE_VCPKG "Use vcpkg to get dependencies." OFF)
@@ -74,69 +91,96 @@ project("Endless Sky" VERSION 0.11.5
 	LANGUAGES CXX)
 
 # Find the needed library dependencies.
-if(ES_USE_SDL3)
-	find_package(SDL3 REQUIRED CONFIG REQUIRED COMPONENTS SDL3)
-	set(SDL_LIBRARIES ${SDL3_LIBRARIES})
-else()
-	find_package(SDL2 CONFIG REQUIRED)
-	set(SDL_LIBRARIES SDL2::SDL2)
-endif()
-find_package(PNG REQUIRED)
-find_package(JPEG REQUIRED)
-find_package(libavif REQUIRED)
-if(NOT APPLE)
-	find_package(GLEW REQUIRED)
-endif()
+if(ES_VITA)
+	find_path(SDL2_INCLUDE_DIR SDL.h PATH_SUFFIXES SDL2 REQUIRED)
+	find_path(SDL2_INCLUDE_ROOT SDL2/SDL_events.h REQUIRED)
+	find_library(SDL2_LIBRARY NAMES SDL2 REQUIRED)
+	add_library(VitaSDL2 UNKNOWN IMPORTED)
+	set_target_properties(VitaSDL2 PROPERTIES
+		IMPORTED_LOCATION "${SDL2_LIBRARY}"
+		INTERFACE_INCLUDE_DIRECTORIES "${SDL2_INCLUDE_DIR};${SDL2_INCLUDE_ROOT}")
+	set(SDL_LIBRARIES VitaSDL2)
 
-# Only very new versions of OpenAL provide a config package, so try to find it manually.
-find_package(OpenAL CONFIG QUIET)
-if(NOT OpenAL_FOUND)
-	find_library(OPENAL openal REQUIRED)
+	find_package(PNG REQUIRED)
+	find_package(JPEG REQUIRED)
+	find_package(ZLIB REQUIRED)
+	find_path(LIBMAD_INCLUDE_DIR mad.h REQUIRED)
+	find_library(LIBMAD_LIBRARY NAMES mad libmad REQUIRED)
+	find_path(MINIZIP_INCLUDE_DIR minizip/unzip.h REQUIRED)
+	find_library(MINIZIP_LIBRARY NAMES minizip REQUIRED)
+	find_library(OPENAL_LIBRARY NAMES openal REQUIRED)
 	add_library(OpenAL UNKNOWN IMPORTED)
 	add_library(OpenAL::OpenAL ALIAS OpenAL)
-	set_target_properties(OpenAL PROPERTIES IMPORTED_LOCATION "${OPENAL}")
-endif()
-
-# libmad doesn't provide native cmake support.
-find_path(LIBMAD_INCLUDE_DIR mad.h)
-find_library(LIBMAD_LIB_DEBUG NAMES mad libmad NAMES_PER_DIR PATHS "${_VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/debug/lib")
-find_library(LIBMAD_LIB_RELEASE NAMES mad libmad NAMES_PER_DIR PATHS "${_VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/lib")
-
-# FLAC's config is missing find_dependency(Threads), so include it here.
-find_package(Threads REQUIRED)
-if((UNIX AND NOT ES_USE_VCPKG) OR (APPLE AND ES_USE_SYSTEM_LIBRARIES))
-	find_package(FLAC CONFIG QUIET)
-	if(NOT FLAC_FOUND)
-		# Many linux distros and Homebrew on MacOS use the autotools build of flac,
-		# which does not package the flac-config.cmake. Use PkgConfig instead.
-		find_package(PkgConfig REQUIRED)
-		pkg_check_modules(flac++ REQUIRED IMPORTED_TARGET flac++)
-		add_library(FLAC::FLAC++ ALIAS PkgConfig::flac++)
-	endif()
+	set_target_properties(OpenAL PROPERTIES IMPORTED_LOCATION "${OPENAL_LIBRARY}")
+	set(MINIZIP_LIBRARIES "${MINIZIP_LIBRARY}")
+	set(LIBMAD_LIBRARIES "${LIBMAD_LIBRARY}")
 else()
-	find_package(FLAC CONFIG REQUIRED)
-endif()
-
-# Find the zip-reading component of zlib.
-find_package(ZLIB REQUIRED)
-
-if(APPLE AND ES_USE_SYSTEM_LIBRARIES)
-	# Use pkg-config for minizip from Homebrew on macOS because it doesn't provide CMake configuration files.
-	find_package(PkgConfig REQUIRED)
-	pkg_check_modules(minizip REQUIRED IMPORTED_TARGET minizip)
-	add_library(Minizip::Minizip ALIAS PkgConfig::minizip)
-	set(MINIZIP_LIBRARIES "Minizip::Minizip")
-elseif(ES_USE_VCPKG)
-	# Minizip has a different target name in vcpkg.
-	find_package(unofficial-minizip CONFIG REQUIRED)
-	set(MINIZIP_LIBRARIES "unofficial::minizip::minizip")
-else()
-	if(CMAKE_VERSION VERSION_LESS 3.31)
-		find_package(PkgConfig REQUIRED PkgConfig PkgConf)
-		pkg_check_modules(MINIZIP REQUIRED minizip)
+	if(ES_USE_SDL3)
+		find_package(SDL3 REQUIRED CONFIG REQUIRED COMPONENTS SDL3)
+		set(SDL_LIBRARIES ${SDL3_LIBRARIES})
 	else()
-		cmake_pkg_config(EXTRACT minizip REQUIRED)
-		set(MINIZIP_LIBRARIES "minizip")
+		find_package(SDL2 CONFIG REQUIRED)
+		set(SDL_LIBRARIES SDL2::SDL2)
+	endif()
+	find_package(PNG REQUIRED)
+	find_package(JPEG REQUIRED)
+	find_package(libavif REQUIRED)
+	if(NOT APPLE)
+		find_package(GLEW REQUIRED)
+	endif()
+
+	# Only very new versions of OpenAL provide a config package, so try to find it manually.
+	find_package(OpenAL CONFIG QUIET)
+	if(NOT OpenAL_FOUND)
+		find_library(OPENAL openal REQUIRED)
+		add_library(OpenAL UNKNOWN IMPORTED)
+		add_library(OpenAL::OpenAL ALIAS OpenAL)
+		set_target_properties(OpenAL PROPERTIES IMPORTED_LOCATION "${OPENAL}")
+	endif()
+
+	# libmad doesn't provide native cmake support.
+	find_path(LIBMAD_INCLUDE_DIR mad.h)
+	find_library(LIBMAD_LIB_DEBUG NAMES mad libmad NAMES_PER_DIR
+		PATHS "${_VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/debug/lib")
+	find_library(LIBMAD_LIB_RELEASE NAMES mad libmad NAMES_PER_DIR
+		PATHS "${_VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/lib")
+
+	# FLAC's config is missing find_dependency(Threads), so include it here.
+	find_package(Threads REQUIRED)
+	if((UNIX AND NOT ES_USE_VCPKG) OR (APPLE AND ES_USE_SYSTEM_LIBRARIES))
+		find_package(FLAC CONFIG QUIET)
+		if(NOT FLAC_FOUND)
+			# Many linux distros and Homebrew on MacOS use the autotools build of flac,
+			# which does not package the flac-config.cmake. Use PkgConfig instead.
+			find_package(PkgConfig REQUIRED)
+			pkg_check_modules(flac++ REQUIRED IMPORTED_TARGET flac++)
+			add_library(FLAC::FLAC++ ALIAS PkgConfig::flac++)
+		endif()
+	else()
+		find_package(FLAC CONFIG REQUIRED)
+	endif()
+
+	# Find the zip-reading component of zlib.
+	find_package(ZLIB REQUIRED)
+
+	if(APPLE AND ES_USE_SYSTEM_LIBRARIES)
+		# Use pkg-config for minizip from Homebrew on macOS because it doesn't provide CMake configuration files.
+		find_package(PkgConfig REQUIRED)
+		pkg_check_modules(minizip REQUIRED IMPORTED_TARGET minizip)
+		add_library(Minizip::Minizip ALIAS PkgConfig::minizip)
+		set(MINIZIP_LIBRARIES "Minizip::Minizip")
+	elseif(ES_USE_VCPKG)
+		# Minizip has a different target name in vcpkg.
+		find_package(unofficial-minizip CONFIG REQUIRED)
+		set(MINIZIP_LIBRARIES "unofficial::minizip::minizip")
+	else()
+		if(CMAKE_VERSION VERSION_LESS 3.31)
+			find_package(PkgConfig REQUIRED PkgConfig PkgConf)
+			pkg_check_modules(MINIZIP REQUIRED minizip)
+		else()
+			cmake_pkg_config(EXTRACT minizip REQUIRED)
+			set(MINIZIP_LIBRARIES "minizip")
+		endif()
 	endif()
 endif()
 
@@ -168,7 +212,7 @@ add_library(ExternalLibraries INTERFACE)
 target_link_libraries(EndlessSkyLib PUBLIC ExternalLibraries)
 
 # Enable sanitizers on debug builds, depending on platform support.
-if(NOT WIN32 AND NOT CYGWIN)
+if(NOT WIN32 AND NOT CYGWIN AND NOT ES_VITA)
 	set(SANITIZER_OPTS "-g" "-fsanitize=address,undefined,pointer-compare,pointer-subtract,unreachable,builtin,integer-divide-by-zero,vla-bound,null,return,signed-integer-overflow,bounds,alignment,bool,enum,pointer-overflow")
 	if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
 		list(APPEND SANITIZER_OPTS "-fno-omit-frame-pointer" "-fsanitize=leak,vptr")
@@ -187,20 +231,31 @@ if(MINGW)
 endif()
 
 # Link with the general libraries.
-target_link_libraries(ExternalLibraries INTERFACE ${SDL_LIBRARIES} PNG::PNG JPEG::JPEG avif
-	OpenAL::OpenAL ${MINIZIP_LIBRARIES} FLAC::FLAC++ "$<IF:$<CONFIG:Debug>,${LIBMAD_LIB_DEBUG},${LIBMAD_LIB_RELEASE}>")
+if(ES_VITA)
+	target_include_directories(EndlessSkyLib PUBLIC "${MINIZIP_INCLUDE_DIR}")
+	target_link_libraries(ExternalLibraries INTERFACE ${SDL_LIBRARIES} PNG::PNG JPEG::JPEG
+		OpenAL::OpenAL ${MINIZIP_LIBRARIES} ${LIBMAD_LIBRARIES} ZLIB::ZLIB
+		vorbisfile vorbis ogg
+		vitaGL vitashark SceShaccCg_stub SceGxm_stub SceDisplay_stub SceCtrl_stub
+		SceTouch_stub SceAudio_stub ScePower_stub SceProcessmgr_stub pthread m)
+	target_compile_definitions(EndlessSkyLib PUBLIC ES_VITA ES_GLES)
+else()
+	target_link_libraries(ExternalLibraries INTERFACE ${SDL_LIBRARIES} PNG::PNG JPEG::JPEG avif
+		OpenAL::OpenAL ${MINIZIP_LIBRARIES} FLAC::FLAC++
+		"$<IF:$<CONFIG:Debug>,${LIBMAD_LIB_DEBUG},${LIBMAD_LIB_RELEASE}>")
+endif()
 
 # Link the needed OS-specific dependencies, if any.
 if(WIN32)
 	target_link_libraries(ExternalLibraries INTERFACE rpcrt4 winmm ntdll psapi)
 elseif(ES_LINK_LIBATOMIC)
 	target_link_libraries(ExternalLibraries INTERFACE pthread atomic)
-else()
+elseif(NOT ES_VITA)
 	target_link_libraries(ExternalLibraries INTERFACE pthread)
 endif()
 
 # Link with the UUID library, which is different for each OS.
-if(UNIX)
+if(UNIX AND NOT ES_VITA)
 	if(APPLE)
 		find_library(UUID_LIB NAMES System PATHS /lib /usr/lib /usr/local/lib)
 		find_path(UUID_INCLUDE uuid/uuid.h /usr/local/include /usr/include)
@@ -216,7 +271,9 @@ if(UNIX)
 endif()
 
 # Link with OpenGL or OpenGL ES.
-if(ES_GLES)
+if(ES_VITA)
+	# vitaGL supplies the OpenGL ES entry points; do not pull in desktop GL/EGL.
+elseif(ES_GLES)
 	find_package(OpenGL REQUIRED OpenGL EGL)
 	target_link_libraries(ExternalLibraries INTERFACE OpenGL::OpenGL OpenGL::EGL)
 	target_compile_definitions(EndlessSkyLib PUBLIC ES_GLES)
@@ -250,7 +307,10 @@ if(BUILD_TESTING)
 endif()
 
 # Create game target.
-if(APPLE AND ES_CREATE_BUNDLE)
+if(ES_VITA)
+	add_executable(EndlessSky source/main.cpp)
+	set_target_properties(EndlessSky PROPERTIES OUTPUT_NAME "endless-sky")
+elseif(APPLE AND ES_CREATE_BUNDLE)
 	add_executable(EndlessSky MACOSX_BUNDLE source/main.cpp)
 
 	# MacOS bundles are a bit special and need every resource specified when
@@ -311,6 +371,27 @@ endif()
 # Link with the library dependencies.
 target_link_libraries(EndlessSky PRIVATE ExternalLibraries EndlessSkyLib $<TARGET_NAME_IF_EXISTS:SDL2::SDL2main>)
 
+# Convert and package the Vita executable, including the resources copied to ux0:data on first launch.
+if(ES_VITA)
+	vita_create_self("${CMAKE_CURRENT_BINARY_DIR}/endless-sky.self" EndlessSky)
+	file(GLOB_RECURSE VITA_RESOURCES CONFIGURE_DEPENDS
+		"${CMAKE_CURRENT_SOURCE_DIR}/data/*"
+		"${CMAKE_CURRENT_SOURCE_DIR}/images/*"
+		"${CMAKE_CURRENT_SOURCE_DIR}/shaders/*"
+		"${CMAKE_CURRENT_SOURCE_DIR}/sounds/*")
+	list(APPEND VITA_RESOURCES "${CMAKE_CURRENT_SOURCE_DIR}/credits.txt")
+	set(VITA_VPK_FILES)
+	foreach(RESOURCE IN LISTS VITA_RESOURCES)
+		file(RELATIVE_PATH RESOURCE_DESTINATION "${CMAKE_CURRENT_SOURCE_DIR}" "${RESOURCE}")
+		list(APPEND VITA_VPK_FILES FILE "${RESOURCE}" "${RESOURCE_DESTINATION}")
+	endforeach()
+	vita_create_vpk("${CMAKE_CURRENT_BINARY_DIR}/endless-sky.vpk" "${VITA_TITLEID}"
+		"${CMAKE_CURRENT_BINARY_DIR}/endless-sky.self"
+		VERSION "${VITA_VERSION}"
+		NAME "Endless Sky"
+		${VITA_VPK_FILES})
+endif()
+
 # Copy the MinGW runtime DLLs if necessary.
 if(MINGW AND WIN32)
 	foreach(FILE_PATH ${MINGW_RUNTIME})
@@ -324,7 +405,9 @@ if(MINGW AND WIN32)
 endif()
 
 # Installation configurations.
-if(APPLE)
+if(ES_VITA)
+	# vita_create_vpk above handles Vita packaging.
+elseif(APPLE)
 	install(TARGETS EndlessSky CONFIGURATIONS Release BUNDLE DESTINATION .)
 elseif(WIN32)
 	# Install the binary.
@@ -400,7 +483,9 @@ elseif(UNIX)
 endif()
 
 # Create symlink to compile_commands.json from build/ so it's LSP-discoverable.
-execute_process(
-	COMMAND ${CMAKE_COMMAND} -E create_symlink
-	${CMAKE_BINARY_DIR}/compile_commands.json
-	${CMAKE_CURRENT_SOURCE_DIR}/build/compile_commands.json)
+if(IS_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/build")
+	execute_process(
+		COMMAND ${CMAKE_COMMAND} -E create_symlink
+		${CMAKE_BINARY_DIR}/compile_commands.json
+		${CMAKE_CURRENT_SOURCE_DIR}/build/compile_commands.json)
+endif()

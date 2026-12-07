@@ -180,11 +180,19 @@ void SpriteShader::Add(const Item &item, bool withBlur)
 		glUniform1i(useSwizzleI, 0);
 
 	glUniform1i(texI, 0);
+#ifdef ES_VITA
+	glBindTexture(GL_TEXTURE_2D, item.texture);
+#else
 	int type = OpenGL::HasTexture2DArraySupport() ? GL_TEXTURE_2D_ARRAY : GL_TEXTURE_3D;
 	glBindTexture(type, item.texture);
+#endif
 
 	glActiveTexture(GL_TEXTURE1);
+#ifdef ES_VITA
+	glBindTexture(GL_TEXTURE_2D, item.swizzleMask);
+#else
 	glBindTexture(type, item.swizzleMask);
+#endif
 	glActiveTexture(GL_TEXTURE0);
 
 	glUniform1f(frameI, item.frame);

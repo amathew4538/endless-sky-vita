@@ -162,7 +162,18 @@ int main(int argc, char *argv[])
 	if(nWorkerThreads)
 		TaskQueue::SetWorkerThreadCount(nWorkerThreads);
 	printData = PrintData::IsPrintDataArgument(argv);
+#ifdef ES_VITA
+	try {
+		Files::Init(argv);
+	}
+	catch(const exception &error)
+	{
+		Files::LogErrorToFile(error.what());
+		return 1;
+	}
+#else
 	Files::Init(argv);
+#endif
 
 	// Whether we are running an integration test.
 	const bool isTesting = !testToRunName.empty();
@@ -328,6 +339,9 @@ void GameLoop(PlayerInfo &player, TaskQueue &queue, const Conversation &conversa
 
 	// Limit how quickly full-screen mode can be toggled.
 	int toggleTimeout = 0;
+	bool touchDown = false;
+	int lastTouchX = 0;
+	int lastTouchY = 0;
 
 	// Data to track progress of testing if/when a test is running.
 	TestContext testContext;
@@ -337,7 +351,7 @@ void GameLoop(PlayerInfo &player, TaskQueue &queue, const Conversation &conversa
 	const bool isHeadless = (testContext.CurrentTest() && !debugMode);
 
 	auto ProcessEvents = [&menuPanels, &gamePanels, &player, &cursorTime, &toggleTimeout, &debugMode, &isDebugPaused,
-			&isFastForward]
+			&isFastForward, &touchDown, &lastTouchX, &lastTouchY]
 	{
 		const Preferences::FastForwardCapsLockSync fastforwardCapsLockSync = Preferences::GetFastForwardCapsLockSync();
 		const bool fastForwardSyncToCapsLock = fastforwardCapsLockSync == Preferences::FastForwardCapsLockSync::ALWAYS
@@ -346,6 +360,70 @@ void GameLoop(PlayerInfo &player, TaskQueue &queue, const Conversation &conversa
 		SDL_Event event;
 		while(SDL_PollEvent(&event))
 		{
+#ifdef ES_VITA
+			if(event.type == SDL_FINGERDOWN || event.type == SDL_FINGERMOTION || event.type == SDL_FINGERUP)
+			{
+				const int x = min(959, max(0, static_cast<int>(event.tfinger.x * 960.f)));
+				const int y = min(543, max(0, static_cast<int>(event.tfinger.y * 544.f)));
+				SDL_Event translated{};
+				if(event.type == SDL_FINGERDOWN || event.type == SDL_FINGERUP)
+				{
+					translated.type = event.type == SDL_FINGERDOWN
+						? SDL_MOUSEBUTTONDOWN : SDL_MOUSEBUTTONUP;
+					translated.button.type = translated.type;
+					translated.button.button = SDL_BUTTON_LEFT;
+					translated.button.state = event.type == SDL_FINGERDOWN ? SDL_PRESSED : SDL_RELEASED;
+					translated.button.clicks = 1;
+					translated.button.x = x;
+					translated.button.y = y;
+					if(event.type == SDL_FINGERDOWN)
+						touchDown = true;
+					else
+						touchDown = false;
+				}
+				else
+				{
+					translated.type = SDL_MOUSEMOTION;
+					translated.motion.type = SDL_MOUSEMOTION;
+					translated.motion.state = touchDown ? SDL_BUTTON_LMASK : 0;
+					translated.motion.x = x;
+					translated.motion.y = y;
+					translated.motion.xrel = x - lastTouchX;
+					translated.motion.yrel = y - lastTouchY;
+				}
+				lastTouchX = x;
+				lastTouchY = y;
+				event = translated;
+			}
+			else if(event.type == SDL_CONTROLLERBUTTONDOWN || event.type == SDL_CONTROLLERBUTTONUP)
+			{
+				SDL_Keycode key = SDLK_UNKNOWN;
+				switch(event.cbutton.button)
+				{
+					case SDL_CONTROLLER_BUTTON_A: key = SDLK_RETURN; break;
+					case SDL_CONTROLLER_BUTTON_B: key = SDLK_ESCAPE; break;
+					case SDL_CONTROLLER_BUTTON_X: key = SDLK_BACKSPACE; break;
+					case SDL_CONTROLLER_BUTTON_Y: key = SDLK_TAB; break;
+					case SDL_CONTROLLER_BUTTON_START: key = SDLK_ESCAPE; break;
+					case SDL_CONTROLLER_BUTTON_BACK: key = SDLK_m; break;
+					case SDL_CONTROLLER_BUTTON_DPAD_UP: key = SDLK_UP; break;
+					case SDL_CONTROLLER_BUTTON_DPAD_DOWN: key = SDLK_DOWN; break;
+					case SDL_CONTROLLER_BUTTON_DPAD_LEFT: key = SDLK_LEFT; break;
+					case SDL_CONTROLLER_BUTTON_DPAD_RIGHT: key = SDLK_RIGHT; break;
+					default: break;
+				}
+				if(key == SDLK_UNKNOWN)
+					continue;
+				SDL_Event translated{};
+				translated.type = event.type == SDL_CONTROLLERBUTTONDOWN ? SDL_KEYDOWN : SDL_KEYUP;
+				translated.key.type = translated.type;
+				translated.key.state = translated.type == SDL_KEYDOWN ? SDL_PRESSED : SDL_RELEASED;
+				translated.key.keysym.sym = key;
+				translated.key.keysym.scancode = SDL_GetScancodeFromKey(key);
+				translated.key.windowID = event.cbutton.windowID;
+				event = translated;
+			}
+#endif
 			UI &activeUI = (menuPanels.IsEmpty() ? gamePanels : menuPanels);
 
 			// If the mouse moves, reset the cursor movement timeout.

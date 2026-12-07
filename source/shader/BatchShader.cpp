@@ -119,7 +119,11 @@ void BatchShader::Add(const Sprite *sprite, const vector<float> &data)
 		return;
 
 	// First, bind the proper texture.
+#ifdef ES_VITA
+	glBindTexture(GL_TEXTURE_2D, sprite->Texture());
+#else
 	glBindTexture(OpenGL::HasTexture2DArraySupport() ? GL_TEXTURE_2D_ARRAY : GL_TEXTURE_3D, sprite->Texture());
+#endif
 	// The shader also needs to know how many frames the texture has.
 	glUniform1f(frameCountI, sprite->Frames());
 

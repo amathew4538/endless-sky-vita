@@ -141,7 +141,11 @@ void OutlineShader::Draw(const Sprite *sprite, const Point &pos, const Point &si
 
 	glUniform4fv(colorI, 1, color.Get());
 
+#ifdef ES_VITA
+	glBindTexture(GL_TEXTURE_2D, sprite->Texture());
+#else
 	glBindTexture(OpenGL::HasTexture2DArraySupport() ? GL_TEXTURE_2D_ARRAY : GL_TEXTURE_3D, sprite->Texture());
+#endif
 
 	glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
 
