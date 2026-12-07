@@ -97,6 +97,7 @@ namespace {
 
 void Files::Init(const char *const *argv)
 {
+#ifndef ES_VITA
 	// Parse the command line arguments to see if the user has specified
 	// different directories to use.
 	for(const char *const *it = argv + 1; *it; ++it)
@@ -108,7 +109,31 @@ void Files::Init(const char *const *argv)
 			config = *it;
 
 	}
+#else
+	(void)argv;
+	resources = "ux0:data/endless-sky";
+	config = resources / "config";
+	filesystem::create_directories(resources);
 
+	// VPK resources are read-only under app0:. Stage them in ux0: on first launch
+	// so assets and writable state share the requested per-game directory.
+	if(!Exists(resources / "credits.txt"))
+	{
+		const filesystem::path bundled = "app0:/";
+		if(!Exists(bundled / "credits.txt"))
+			throw runtime_error("Unable to find bundled PS Vita resources.");
+
+		for(const char *folder : {"data", "images", "shaders", "sounds"})
+		{
+			filesystem::copy(bundled / folder, resources / folder,
+				filesystem::copy_options::recursive | filesystem::copy_options::overwrite_existing);
+		}
+		filesystem::copy_file(bundled / "credits.txt", resources / "credits.txt",
+			filesystem::copy_options::overwrite_existing);
+	}
+#endif
+
+#ifndef ES_VITA
 	if(resources.empty())
 	{
 		// Find the path to the resource directory. This will depend on the
@@ -144,20 +169,24 @@ void Files::Init(const char *const *argv)
 			resources = STANDARD_PATH / RESOURCE_PATH;
 #endif
 	}
+#endif
 	// If the resources are not here, search in the directories containing this
 	// one. This allows, for example, a Mac app that does not actually have the
 	// resources embedded within it.
+#ifndef ES_VITA
 	while(!Exists(resources / "credits.txt"))
 	{
 		if(!resources.has_parent_path() || resources.parent_path() == resources)
 			throw runtime_error("Unable to find the resource directories!");
 		resources = resources.parent_path();
 	}
+#endif
 	dataPath = resources / "data";
 	imagePath = resources / "images";
 	soundPath = resources / "sounds";
 	globalPluginPath = resources / "plugins";
 
+#ifndef ES_VITA
 	if(config.empty())
 	{
 		// Create the directory for the saved games, preferences, etc., if necessary.
@@ -167,13 +196,22 @@ void Files::Init(const char *const *argv)
 		config = str;
 		SDL_free(str);
 	}
+#else
+	filesystem::create_directories(config);
+#endif
 
 	if(!Exists(config))
 		throw runtime_error("Unable to create config directory!");
 
+#ifndef ES_VITA
 	config = filesystem::canonical(config);
+#endif
 
+#ifdef ES_VITA
+	savePath = resources / "saves";
+#else
 	savePath = config / "saves";
+#endif
 	CreateFolder(savePath);
 	pilotPath = config / "pilots";
 	CreateFolder(pilotPath);
@@ -544,11 +582,19 @@ void Files::LogErrorToFile(const string &message)
 {
 	if(!errorLog)
 	{
+#ifdef ES_VITA
+		errorLog = Open(resources / "error.txt", true);
+#else
 		errorLog = Open(config / "errors.txt", true);
+#endif
 		if(!errorLog)
 		{
+#ifdef ES_VITA
+			cerr << "Unable to create \"error.txt\" in \"" << resources.string() << "\"" << endl;
+#else
 			cerr << "Unable to create \"errors.txt\" " << (config.empty()
 				? "in current directory" : "in \"" + config.string() + "\"") << endl;
+#endif
 			return;
 		}
 	}

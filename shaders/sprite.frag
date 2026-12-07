@@ -14,10 +14,6 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 */
 
 precision mediump float;
-precision mediump sampler2DArray;
-
-uniform sampler2DArray tex;
-uniform sampler2DArray swizzleMask;
 uniform int useSwizzleMask;
 uniform float frame;
 uniform float frameCount;
@@ -27,6 +23,28 @@ uniform mat4 swizzleMatrix;
 uniform int useSwizzle;
 uniform float alpha;
 const int range = 5;
+
+#ifdef ES_VITA
+uniform sampler2D tex;
+uniform sampler2D swizzleMask;
+vec4 sampleSprite(vec2 coord, float layer) {
+	return texture2D(tex, vec2(coord.x, (coord.y + layer) / frameCount));
+}
+vec4 sampleSwizzleMask(vec2 coord, float layer) {
+	float count = uniqueSwizzleMaskFrames > 0 ? frameCount : 1.0;
+	return texture2D(swizzleMask, vec2(coord.x, (coord.y + layer) / count));
+}
+#else
+precision mediump sampler2DArray;
+uniform sampler2DArray tex;
+uniform sampler2DArray swizzleMask;
+vec4 sampleSprite(vec2 coord, float layer) {
+	return texture(tex, vec3(coord, layer));
+}
+vec4 sampleSwizzleMask(vec2 coord, float layer) {
+	return texture(swizzleMask, vec3(coord, layer));
+}
+#endif
 
 in vec2 fragTexCoord;
 
@@ -41,10 +59,10 @@ void main() {
 	{
 		if(fade != 0.f)
 			color = mix(
-				texture(tex, vec3(fragTexCoord, first)),
-				texture(tex, vec3(fragTexCoord, second)), fade);
+				sampleSprite(fragTexCoord, first),
+				sampleSprite(fragTexCoord, second), fade);
 		else
-			color = texture(tex, vec3(fragTexCoord, first));
+			color = sampleSprite(fragTexCoord, first);
 	}
 	else
 	{
@@ -56,10 +74,10 @@ void main() {
 			vec2 coord = fragTexCoord + (blur * float(i)) / float(range);
 			if(fade != 0.f)
 				color += scale * mix(
-					texture(tex, vec3(coord, first)),
-					texture(tex, vec3(coord, second)), fade);
+					sampleSprite(coord, first),
+					sampleSprite(coord, second), fade);
 			else
-				color += scale * texture(tex, vec3(coord, first));
+				color += scale * sampleSprite(coord, first);
 		}
 	}
 	if(useSwizzle > 0)
@@ -73,7 +91,7 @@ void main() {
 			{
 				swizzleMaskFrame = first;
 			}
-			float factor = texture(swizzleMask, vec3(fragTexCoord, swizzleMaskFrame)).r;
+			float factor = sampleSwizzleMask(fragTexCoord, swizzleMaskFrame).r;
 			color = color * factor + swizzleColor * (1.0 - factor);
 		}
 		else

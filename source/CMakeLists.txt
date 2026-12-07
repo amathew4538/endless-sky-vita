@@ -408,8 +408,6 @@ target_sources(EndlessSkyLib PRIVATE
 	audio/supplier/AsyncAudioSupplier.h
 	audio/supplier/AudioSupplier.cpp
 	audio/supplier/AudioSupplier.h
-	audio/supplier/FlacSupplier.cpp
-	audio/supplier/FlacSupplier.h
 	audio/supplier/Mp3Supplier.cpp
 	audio/supplier/Mp3Supplier.h
 	audio/supplier/WavSupplier.cpp
@@ -502,6 +500,13 @@ target_sources(EndlessSkyLib PRIVATE
 	text/WrappedText.cpp
 	text/WrappedText.h
 )
+
+if(NOT ES_VITA)
+	target_sources(EndlessSkyLib PRIVATE
+		audio/supplier/FlacSupplier.cpp
+		audio/supplier/FlacSupplier.h
+	)
+endif()
 
 if(WIN32)
 	target_sources(EndlessSkyLib PRIVATE

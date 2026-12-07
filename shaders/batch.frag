@@ -14,10 +14,16 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 */
 
 precision mediump float;
-precision mediump sampler2DArray;
-
-uniform sampler2DArray tex;
 uniform float frameCount;
+#ifdef ES_VITA
+uniform sampler2D tex;
+vec4 sampleSprite(vec2 coord, float layer) {
+	return texture2D(tex, vec2(coord.x, (coord.y + layer) / frameCount));
+}
+#else
+precision mediump sampler2DArray;
+uniform sampler2DArray tex;
+#endif
 
 in vec3 fragTexCoord;
 in float fragAlpha;
@@ -28,7 +34,7 @@ void main() {
 	float second = mod(ceil(fragTexCoord.z), frameCount);
 	float fade = fragTexCoord.z - first;
 	finalColor = mix(
-		texture(tex, vec3(fragTexCoord.xy, first)),
-		texture(tex, vec3(fragTexCoord.xy, second)), fade);
+		sampleSprite(fragTexCoord.xy, first),
+		sampleSprite(fragTexCoord.xy, second), fade);
 	finalColor *= vec4(fragAlpha);
 }

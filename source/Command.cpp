@@ -42,6 +42,75 @@ namespace {
 	map<int, int> keycodeCount;
 	// Need a uint64_t 1 to generate Commands.
 	constexpr uint64_t ONE = 1;
+
+#ifdef ES_VITA
+	SDL_GameController *gameController = nullptr;
+	SDL_Joystick *joystick = nullptr;
+	bool checkedController = false;
+
+	void ReadVitaController(Command &commands)
+	{
+		if(!checkedController)
+		{
+			checkedController = true;
+			if(SDL_NumJoysticks() > 0)
+			{
+				if(SDL_IsGameController(0))
+					gameController = SDL_GameControllerOpen(0);
+				if(!gameController)
+					joystick = SDL_JoystickOpen(0);
+			}
+		}
+
+		auto ReadAxis = [](SDL_GameControllerAxis axis, int joystickAxis) {
+			if(gameController)
+				return SDL_GameControllerGetAxis(gameController, axis);
+			return joystick && SDL_JoystickNumAxes(joystick) > joystickAxis
+				? SDL_JoystickGetAxis(joystick, joystickAxis) : static_cast<Sint16>(0);
+		};
+		auto IsPressed = [](SDL_GameControllerButton button, int joystickButton) {
+			if(gameController)
+				return SDL_GameControllerGetButton(gameController, button) != 0;
+			return joystick && SDL_JoystickNumButtons(joystick) > joystickButton
+				&& SDL_JoystickGetButton(joystick, joystickButton);
+		};
+
+		constexpr Sint16 DEAD_ZONE = 8000;
+		Sint16 horizontal = ReadAxis(SDL_CONTROLLER_AXIS_LEFTX, 0);
+		Sint16 vertical = ReadAxis(SDL_CONTROLLER_AXIS_LEFTY, 1);
+		if(horizontal > DEAD_ZONE || horizontal < -DEAD_ZONE)
+			commands.SetTurn(static_cast<double>(horizontal) / 32767.);
+		if(vertical < -DEAD_ZONE)
+			commands |= FORWARD;
+		else if(vertical > DEAD_ZONE)
+			commands |= BACK;
+
+		if(IsPressed(SDL_CONTROLLER_BUTTON_A, 0))
+			commands |= PRIMARY;
+		if(IsPressed(SDL_CONTROLLER_BUTTON_B, 1))
+			commands |= SECONDARY;
+		if(IsPressed(SDL_CONTROLLER_BUTTON_X, 2))
+			commands |= AFTERBURNER;
+		if(IsPressed(SDL_CONTROLLER_BUTTON_Y, 3))
+			commands |= LAND;
+		if(IsPressed(SDL_CONTROLLER_BUTTON_LEFTSHOULDER, 9))
+			commands |= TARGET;
+		if(IsPressed(SDL_CONTROLLER_BUTTON_RIGHTSHOULDER, 10))
+			commands |= NEAREST;
+		if(IsPressed(SDL_CONTROLLER_BUTTON_DPAD_UP, 11))
+			commands |= FORWARD;
+		if(IsPressed(SDL_CONTROLLER_BUTTON_DPAD_DOWN, 12))
+			commands |= BACK;
+		if(IsPressed(SDL_CONTROLLER_BUTTON_DPAD_LEFT, 13))
+			commands |= LEFT;
+		if(IsPressed(SDL_CONTROLLER_BUTTON_DPAD_RIGHT, 14))
+			commands |= RIGHT;
+		if(IsPressed(SDL_CONTROLLER_BUTTON_START, 6))
+			commands |= MENU;
+		if(IsPressed(SDL_CONTROLLER_BUTTON_BACK, 4))
+			commands |= MAP;
+	}
+#endif
 }
 
 
@@ -232,6 +301,10 @@ void Command::ReadKeyboard()
 	// Check whether the `Shift` modifier key was pressed for this step.
 	if(SDL_GetModState() & KMOD_SHIFT)
 		*this |= SHIFT;
+
+#ifdef ES_VITA
+	ReadVitaController(*this);
+#endif
 }
 
 

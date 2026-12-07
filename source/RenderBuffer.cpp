@@ -154,8 +154,10 @@ RenderBuffer::RenderBuffer(const Point &dimensions)
 		glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, texid, 0);
 	else
 		glFramebufferTexture2DEXT(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, texid, 0);
+#ifndef ES_VITA
 	GLenum draw_buffers[] = {GL_COLOR_ATTACHMENT0};
 	glDrawBuffers(1, draw_buffers);
+#endif
 
 	if(fboSupport == OpenGL::FeatureSupport::CORE ?
 			glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE
@@ -207,6 +209,10 @@ RenderBuffer::RenderTargetGuard RenderBuffer::SetTarget()
 	glViewport(0, 0, scaledSize.X(), scaledSize.Y());
 
 	static constexpr float CLEAR[] = {0, 0, 0, 0};
+#ifdef ES_VITA
+	glClearColor(CLEAR[0], CLEAR[1], CLEAR[2], CLEAR[3]);
+	glClear(GL_COLOR_BUFFER_BIT);
+#else
 	if(OpenGL::HasClearBufferSupport())
 		glClearBufferfv(GL_COLOR, 0, CLEAR);
 	else
@@ -216,6 +222,7 @@ RenderBuffer::RenderTargetGuard RenderBuffer::SetTarget()
 		glClearColor(CLEAR[0], CLEAR[1], CLEAR[2], CLEAR[3]);
 		glClear(GL_COLOR_BUFFER_BIT);
 	}
+#endif
 
 	return RenderTargetGuard(*this, size.X(), size.Y());
 }

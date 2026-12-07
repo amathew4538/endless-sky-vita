@@ -16,7 +16,9 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 #pragma once
 
 // Include whichever header is used for OpenGL on this operating system.
-#ifdef __APPLE__
+#ifdef ES_VITA
+#include <vitaGL.h>
+#elif defined(__APPLE__)
 #include <OpenGL/gl3.h>
 #else
 #ifdef ES_GLES

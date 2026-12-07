@@ -48,7 +48,11 @@ public:
 	};
 
 	// The maximum amount of sync tasks to execute in one go.
+#ifdef ES_VITA
+	static constexpr int MAX_SYNC_TASKS = 4;
+#else
 	static constexpr int MAX_SYNC_TASKS = 100;
+#endif
 
 
 public:

@@ -132,6 +132,10 @@ void ImageSet::ValidateFrames() noexcept(false)
 	AddValid(framePaths[1], paths[1], prefix, true, false);
 	AddValid(framePaths[2], paths[2], prefix, false, true);
 	AddValid(framePaths[3], paths[3], prefix, true, true);
+#ifdef ES_VITA
+	paths[1].clear();
+	paths[3].clear();
+#endif
 	framePaths[0].clear();
 	framePaths[1].clear();
 	framePaths[2].clear();
