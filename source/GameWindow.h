@@ -17,6 +17,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 
 #include "Preferences.h"
 
+#include <SDL_video.h>
 #include <string>
 
 // This class is a collection of global functions for handling SDL_Windows.
@@ -34,6 +35,8 @@ public:
 
 	// Attempt to set the game's VSync setting.
 	static bool SetVSync(Preferences::VSync state);
+
+	static SDL_Window* GetWindow();
 
 	// Last known windowed-mode width & height.
 	static int Width();

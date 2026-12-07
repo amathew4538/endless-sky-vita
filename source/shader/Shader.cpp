@@ -52,8 +52,10 @@ void Shader::Load(const char *vertex, const char *fragment)
 
 	glLinkProgram(program);
 
+	#ifndef ES_VITA
 	glDetachShader(program, vertexShader);
 	glDetachShader(program, fragmentShader);
+	#endif
 
 	GLint status;
 	glGetProgramiv(program, GL_LINK_STATUS, &status);

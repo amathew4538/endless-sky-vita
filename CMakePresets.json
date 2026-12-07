@@ -357,6 +357,21 @@
 				"VCPKG_TARGET_TRIPLET": "win32-release",
 				"ES_LARGE_ADDRESS_AWARE": true
 			}
+		},
+		{
+			"name": "vita-release",
+			"displayName": "PS Vita (Release)",
+			"description": "Cross-compile Endless Sky for PlayStation Vita",
+			"generator": "Unix Makefiles",
+			"binaryDir": "${sourceDir}/build-vita",
+			"cacheVariables": {
+				"ES_VITA": "ON",
+				"CMAKE_BUILD_TYPE": "Release",
+				"CMAKE_EXPORT_COMPILE_COMMANDS": "ON"
+			},
+			"environment": {
+				"VITASDK": "/Users/amathew4538/Pearson/Applications/vitasdk"
+			}
 		}
 	],
 	"buildPresets": [
@@ -547,6 +562,10 @@
 			"displayName": "MinGW x86 release build",
 			"configurePreset": "mingw32-release",
 			"inherits": "ci"
+		},
+		{
+			"name": "vita-release",
+			"configurePreset": "vita-release"
 		}
 	],
 	"testPresets": [

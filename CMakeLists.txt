@@ -9,12 +9,12 @@ if(ES_VITA)
 	set(BUILD_TESTING OFF CACHE BOOL "Build tests" FORCE)
 	if(NOT CMAKE_TOOLCHAIN_FILE)
 		if(NOT DEFINED ENV{VITASDK})
-			message(FATAL_ERROR "Set VITASDK or pass -DCMAKE_TOOLCHAIN_FILE=<VITASDK>/share/vita.cmake.")
+			message(FATAL_ERROR "Set VITASDK or pass -DCMAKE_TOOLCHAIN_FILE=<VITASDK>/share/vita.toolchain.cmake.")
 		endif()
-		set(CMAKE_TOOLCHAIN_FILE "$ENV{VITASDK}/share/vita.cmake" CACHE FILEPATH "VitaSDK toolchain")
+		set(CMAKE_TOOLCHAIN_FILE "$ENV{VITASDK}/share/vita.toolchain.cmake" CACHE FILEPATH "VitaSDK toolchain")
 	endif()
 	set(VITA_TITLEID "ENDLSKY01" CACHE STRING "PS Vita application title ID.")
-	set(VITA_VERSION "01.00" CACHE STRING "PS Vita application version.")
+	set(VITA_VERSION "00.11" CACHE STRING "PS Vita application version.")
 endif()
 
 include(CMakeDependentOption)
@@ -92,6 +92,7 @@ project("Endless Sky" VERSION 0.11.5
 
 # Find the needed library dependencies.
 if(ES_VITA)
+	include("${VITASDK}/share/vita.cmake" REQUIRED)
 	find_path(SDL2_INCLUDE_DIR SDL.h PATH_SUFFIXES SDL2 REQUIRED)
 	find_path(SDL2_INCLUDE_ROOT SDL2/SDL_events.h REQUIRED)
 	find_library(SDL2_LIBRARY NAMES SDL2 REQUIRED)
@@ -231,13 +232,38 @@ if(MINGW)
 endif()
 
 # Link with the general libraries.
+
 if(ES_VITA)
-	target_include_directories(EndlessSkyLib PUBLIC "${MINIZIP_INCLUDE_DIR}")
-	target_link_libraries(ExternalLibraries INTERFACE ${SDL_LIBRARIES} PNG::PNG JPEG::JPEG
-		OpenAL::OpenAL ${MINIZIP_LIBRARIES} ${LIBMAD_LIBRARIES} ZLIB::ZLIB
-		vorbisfile vorbis ogg
-		vitaGL vitashark SceShaccCg_stub SceGxm_stub SceDisplay_stub SceCtrl_stub
-		SceTouch_stub SceAudio_stub ScePower_stub SceProcessmgr_stub pthread m)
+    target_include_directories(EndlessSkyLib PUBLIC "${MINIZIP_INCLUDE_DIR}" "${CMAKE_CURRENT_SOURCE_DIR}/source/vita")
+
+    target_link_libraries(ExternalLibraries INTERFACE
+        ${SDL_LIBRARIES} PNG::PNG JPEG::JPEG
+        OpenAL::OpenAL ${MINIZIP_LIBRARIES} ppmd ${LIBMAD_LIBRARIES} ZLIB::ZLIB
+        bz2 lzma zstd ssl crypto
+        vorbisfile vorbis ogg
+
+        # vitaGL and its dependencies.
+        vitaGL vitashark SceShaccCgExt mathneon
+
+        # Vita system libraries.
+        SceShaccCg_stub
+        SceGxm_stub
+        SceDisplay_stub
+        SceCtrl_stub
+        SceTouch_stub
+        SceAudio_stub
+        SceAudioIn_stub
+        SceMotion_stub
+        SceHid_stub
+        ScePower_stub
+        SceProcessmgr_stub
+        SceAppMgr_stub
+        SceAppUtil_stub
+        SceCommonDialog_stub
+        SceKernelDmacMgr_stub
+
+        taihen_stub pthread m)
+
 	target_compile_definitions(EndlessSkyLib PUBLIC ES_VITA ES_GLES)
 else()
 	target_link_libraries(ExternalLibraries INTERFACE ${SDL_LIBRARIES} PNG::PNG JPEG::JPEG avif
@@ -308,8 +334,7 @@ endif()
 
 # Create game target.
 if(ES_VITA)
-	add_executable(EndlessSky source/main.cpp)
-	set_target_properties(EndlessSky PROPERTIES OUTPUT_NAME "endless-sky")
+    add_executable(EndlessSky source/main.cpp)
 elseif(APPLE AND ES_CREATE_BUNDLE)
 	add_executable(EndlessSky MACOSX_BUNDLE source/main.cpp)
 
@@ -371,21 +396,28 @@ endif()
 # Link with the library dependencies.
 target_link_libraries(EndlessSky PRIVATE ExternalLibraries EndlessSkyLib $<TARGET_NAME_IF_EXISTS:SDL2::SDL2main>)
 
+if(ES_VITA)
+    target_link_options(EndlessSky PRIVATE
+        "-Wl,-u,pthread_cancel"
+    )
+endif()
+
 # Convert and package the Vita executable, including the resources copied to ux0:data on first launch.
 if(ES_VITA)
-	vita_create_self("${CMAKE_CURRENT_BINARY_DIR}/endless-sky.self" EndlessSky)
+	vita_create_self("endless-sky.self" EndlessSky)
 	file(GLOB_RECURSE VITA_RESOURCES CONFIGURE_DEPENDS
 		"${CMAKE_CURRENT_SOURCE_DIR}/data/*"
 		"${CMAKE_CURRENT_SOURCE_DIR}/images/*"
 		"${CMAKE_CURRENT_SOURCE_DIR}/shaders/*"
 		"${CMAKE_CURRENT_SOURCE_DIR}/sounds/*")
+	list(FILTER VITA_RESOURCES EXCLUDE REGEX "/\\.DS_Store$")
 	list(APPEND VITA_RESOURCES "${CMAKE_CURRENT_SOURCE_DIR}/credits.txt")
 	set(VITA_VPK_FILES)
 	foreach(RESOURCE IN LISTS VITA_RESOURCES)
 		file(RELATIVE_PATH RESOURCE_DESTINATION "${CMAKE_CURRENT_SOURCE_DIR}" "${RESOURCE}")
 		list(APPEND VITA_VPK_FILES FILE "${RESOURCE}" "${RESOURCE_DESTINATION}")
 	endforeach()
-	vita_create_vpk("${CMAKE_CURRENT_BINARY_DIR}/endless-sky.vpk" "${VITA_TITLEID}"
+	vita_create_vpk("endless-sky.vpk" "${VITA_TITLEID}"
 		"${CMAKE_CURRENT_BINARY_DIR}/endless-sky.self"
 		VERSION "${VITA_VERSION}"
 		NAME "Endless Sky"

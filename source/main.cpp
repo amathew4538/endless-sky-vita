@@ -50,6 +50,8 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 #include "test/TestContext.h"
 #include "UI.h"
 #include "UniverseObjects.h"
+#include <SDL_video.h>
+#include <cstddef>
 
 #ifdef _WIN32
 #include "windows/TimerResolutionGuard.h"
@@ -60,6 +62,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 #include <chrono>
 #include <iostream>
 #include <map>
+#include <cstring>
 
 #include <cassert>
 #include <future>
@@ -84,7 +87,18 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 #include <unistd.h>
 #endif
 
+#ifdef ES_VITA
+#include <psp2/kernel/sysmem.h>
+#endif
+
 using namespace std;
+
+#ifdef ES_VITA
+size_t GetInitialFreeMem();
+const size_t initialFree = []() {
+	return GetInitialFreeMem();
+}();
+#endif
 
 void PrintHelp();
 void PrintVersion();
@@ -92,7 +106,6 @@ void GameLoop(PlayerInfo &player, TaskQueue &queue, const Conversation &conversa
 	const string &testToRunName, bool debugMode);
 Conversation LoadConversation(const PlayerInfo &player);
 void PrintTestsTable();
-
 
 
 // Entry point for the EndlessSky executable
@@ -307,6 +320,17 @@ int main(int argc, char *argv[])
 }
 
 
+#ifdef ES_VITA
+// Gets the initial memory size of the PSVita
+size_t GetInitialFreeMem() {
+	SceKernelFreeMemorySizeInfo info;
+	std::memset(&info, 0, sizeof(info));
+	info.size = sizeof(info);
+	sceKernelGetFreeMemorySize(&info);
+	return info.size_user + info.size_cdram + info.size_phycont;
+}
+#endif
+
 
 void GameLoop(PlayerInfo &player, TaskQueue &queue, const Conversation &conversation,
 		const string &testToRunName, bool debugMode)
@@ -420,7 +444,7 @@ void GameLoop(PlayerInfo &player, TaskQueue &queue, const Conversation &conversa
 				translated.key.state = translated.type == SDL_KEYDOWN ? SDL_PRESSED : SDL_RELEASED;
 				translated.key.keysym.sym = key;
 				translated.key.keysym.scancode = SDL_GetScancodeFromKey(key);
-				translated.key.windowID = event.cbutton.windowID;
+				translated.key.windowID = SDL_GetWindowID(GameWindow::GetWindow());
 				event = translated;
 			}
 #endif
@@ -652,6 +676,14 @@ void GameLoop(PlayerInfo &player, TaskQueue &queue, const Conversation &conversa
 					static mach_msg_type_number_t infoSize = MACH_TASK_BASIC_INFO_COUNT;
 					task_info(mach_task_self(), MACH_TASK_BASIC_INFO, reinterpret_cast<task_info_t>(&info), &infoSize);
 					virtualMemoryUse = info.virtual_size;
+#elif defined(ES_VITA)
+					SceKernelFreeMemorySizeInfo info;
+					std::memset(&info, 0, sizeof(info));
+					info.size = sizeof(info);
+					sceKernelGetFreeMemorySize(&info);
+
+					size_t currentFree = info.size_user + info.size_cdram + info.size_phycont;
+					virtualMemoryUse = (initialFree > currentFree) ? (initialFree - currentFree) : 0;
 #else
 					static string statmStr;
 					ifstream statm{"/proc/self/statm"};

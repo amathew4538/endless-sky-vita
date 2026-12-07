@@ -19,6 +19,8 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 // Don't include <windows.h>, which will shadow our Rectangle class.
 #define RPC_NO_WINDOWS_H
 #include <rpc.h>
+#elif defined(ES_VITA)
+#include "vita/uuid.h"
 #else
 #include <uuid/uuid.h>
 #endif

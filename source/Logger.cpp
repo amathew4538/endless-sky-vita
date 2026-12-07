@@ -20,7 +20,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 
 #ifdef _WIN32
 #include "windows/WinVersion.h"
-#else
+#elif !defined(ES_VITA)
 #include <sys/utsname.h>
 #endif
 
@@ -45,11 +45,13 @@ Logger::Session::Session(bool quiet)
 	string message = "Logger session beginning. Game version: " + GameVersion::Running().ToString()
 		+ ". Detected operating system version: ";
 #ifdef _WIN32
-	message += WinVersion::ToString() + '.';
+    message += WinVersion::ToString() + '.';
+#elif defined(ES_VITA)
+    message += "PlayStation Vita.";
 #else
-	utsname uName{};
-	uname(&uName);
-	message += string(uName.sysname) + ' ' + uName.release + ' ' + uName.version + '.';
+    utsname uName;
+    uname(&uName);
+    message += string(uName.sysname) + ' ' + uName.release + ' ' + uName.version + '.';
 #endif
 	Log(message, Level::INFO);
 }

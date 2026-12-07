@@ -81,34 +81,34 @@ namespace {
 		if(horizontal > DEAD_ZONE || horizontal < -DEAD_ZONE)
 			commands.SetTurn(static_cast<double>(horizontal) / 32767.);
 		if(vertical < -DEAD_ZONE)
-			commands |= FORWARD;
+			commands |= Command::FORWARD;
 		else if(vertical > DEAD_ZONE)
-			commands |= BACK;
+			commands |= Command::BACK;
 
-		if(IsPressed(SDL_CONTROLLER_BUTTON_A, 0))
-			commands |= PRIMARY;
+		if(IsPressed(SDL_CONTROLLER_BUTTON_A, 2))
+			commands |= Command::PRIMARY;
 		if(IsPressed(SDL_CONTROLLER_BUTTON_B, 1))
-			commands |= SECONDARY;
-		if(IsPressed(SDL_CONTROLLER_BUTTON_X, 2))
-			commands |= AFTERBURNER;
-		if(IsPressed(SDL_CONTROLLER_BUTTON_Y, 3))
-			commands |= LAND;
-		if(IsPressed(SDL_CONTROLLER_BUTTON_LEFTSHOULDER, 9))
-			commands |= TARGET;
-		if(IsPressed(SDL_CONTROLLER_BUTTON_RIGHTSHOULDER, 10))
-			commands |= NEAREST;
-		if(IsPressed(SDL_CONTROLLER_BUTTON_DPAD_UP, 11))
-			commands |= FORWARD;
-		if(IsPressed(SDL_CONTROLLER_BUTTON_DPAD_DOWN, 12))
-			commands |= BACK;
-		if(IsPressed(SDL_CONTROLLER_BUTTON_DPAD_LEFT, 13))
-			commands |= LEFT;
-		if(IsPressed(SDL_CONTROLLER_BUTTON_DPAD_RIGHT, 14))
-			commands |= RIGHT;
-		if(IsPressed(SDL_CONTROLLER_BUTTON_START, 6))
-			commands |= MENU;
-		if(IsPressed(SDL_CONTROLLER_BUTTON_BACK, 4))
-			commands |= MAP;
+			commands |= Command::SECONDARY;
+		if(IsPressed(SDL_CONTROLLER_BUTTON_X, 3))
+			commands |= Command::AFTERBURNER;
+		if(IsPressed(SDL_CONTROLLER_BUTTON_Y, 0))
+			commands |= Command::LAND;
+		if(IsPressed(SDL_CONTROLLER_BUTTON_LEFTSHOULDER, 4))
+			commands |= Command::TARGET;
+		if(IsPressed(SDL_CONTROLLER_BUTTON_RIGHTSHOULDER, 5))
+			commands |= Command::NEAREST;
+		if(IsPressed(SDL_CONTROLLER_BUTTON_DPAD_UP, 8))
+			commands |= Command::FORWARD;
+		if(IsPressed(SDL_CONTROLLER_BUTTON_DPAD_DOWN, 6))
+			commands |= Command::BACK;
+		if(IsPressed(SDL_CONTROLLER_BUTTON_DPAD_LEFT, 7))
+			commands |= Command::LEFT;
+		if(IsPressed(SDL_CONTROLLER_BUTTON_DPAD_RIGHT, 9))
+			commands |= Command::RIGHT;
+		if(IsPressed(SDL_CONTROLLER_BUTTON_START, 11))
+			commands |= Command::MENU;
+		if(IsPressed(SDL_CONTROLLER_BUTTON_BACK, 10))
+			commands |= Command::MAP;
 	}
 #endif
 }

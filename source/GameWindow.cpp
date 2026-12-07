@@ -17,6 +17,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 
 #include "Logger.h"
 #include "Screen.h"
+#include <SDL_video.h>
 
 #ifdef _WIN32
 #include "windows/WinWindow.h"
@@ -496,6 +497,10 @@ bool GameWindow::SetVSync(Preferences::VSync state)
 }
 
 
+SDL_Window* GameWindow::GetWindow()
+{
+	return mainWindow;
+}
 
 // Last window width, in windowed mode.
 int GameWindow::Width()

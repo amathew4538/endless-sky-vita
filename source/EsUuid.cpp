@@ -22,6 +22,8 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 #define STRICT
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#elif defined(ES_VITA)
+#include "vita/uuid.h"
 #else
 #include <uuid/uuid.h>
 #endif
