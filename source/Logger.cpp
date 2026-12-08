@@ -20,7 +20,9 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 
 #ifdef _WIN32
 #include "windows/WinVersion.h"
-#elif !defined(ES_VITA)
+#elif defined(ES_VITA)
+#include <psp2/kernel/clib.h>
+#else
 #include <sys/utsname.h>
 #endif
 
@@ -80,7 +82,12 @@ void Logger::Log(const string &message, Level level)
 	lock_guard<mutex> lock(logMutex);
 	string formatted = Format::TimestampString(chrono::system_clock::now(), true)
 		+ " | " + static_cast<char>(level) + " | " + message;
+
+#ifdef ES_VITA
+	sceClibPrintf("%s\n", formatted.c_str());
+#else
 	(level == Level::INFO ? cout : cerr) << formatted << endl;
+#endif
 	// Perform additional logging through callback if any is registered.
 	if(logCallback)
 		logCallback(formatted, level);

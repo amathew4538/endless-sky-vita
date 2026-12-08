@@ -89,6 +89,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 
 #ifdef ES_VITA
 #include <psp2/kernel/sysmem.h>
+#include <psp2/kernel/clib.h>
 #endif
 
 using namespace std;
@@ -111,6 +112,8 @@ void PrintTestsTable();
 // Entry point for the EndlessSky executable
 int main(int argc, char *argv[])
 {
+	sceClibPrintf("CHECKPOINT: Main entered, no logging capibility");
+	Logger::Log("CHECKPOINT: Main entered, logging working", Logger::Level::INFO);
 #ifdef _WIN32
 	WinVersion::Init();
 	// Handle command-line arguments
@@ -177,7 +180,9 @@ int main(int argc, char *argv[])
 	printData = PrintData::IsPrintDataArgument(argv);
 #ifdef ES_VITA
 	try {
+		Logger::Log("CHECKPOINT: Files::Init starting", Logger::Level::INFO);
 		Files::Init(argv);
+		Logger::Log("CHECKPOINT: Files::Init completed", Logger::Level::INFO);
 	}
 	catch(const exception &error)
 	{
@@ -186,6 +191,7 @@ int main(int argc, char *argv[])
 	}
 #else
 	Files::Init(argv);
+	Logger::Log("CHECKPOINT: Files::Init completed", Logger::Level::INFO);
 #endif
 
 	// Whether we are running an integration test.
@@ -193,6 +199,7 @@ int main(int argc, char *argv[])
 	bool isConsoleOnly = loadOnly || printTests || printData;
 
 	Logger::Session logSession{isConsoleOnly || isTesting};
+	Logger::Log("CHECKPOINT: Logger session started", Logger::Level::INFO);
 
 	try {
 		// Load plugin settings and preferences before game data.
@@ -206,6 +213,8 @@ int main(int argc, char *argv[])
 		// Begin loading the game data.
 		auto dataFuture = GameData::BeginLoad(queue, player, isConsoleOnly, debugMode,
 			isConsoleOnly || checkAssets || (isTesting && !debugMode));
+
+		Logger::Log("CHECKPOINT: GameData::BeginLoad returned", Logger::Level::INFO);
 
 		// If we are not using the UI, or performing some automated task, we should load
 		// all data now.
@@ -269,8 +278,12 @@ int main(int argc, char *argv[])
 			if(node.Token(0) == "conditions")
 				GameData::GlobalConditions().Load(node);
 
+		Logger::Log("CHECKPOINT: About to initialize GameWindow", Logger::Level::INFO);
+
 		if(!GameWindow::Init(isTesting && !debugMode))
 			return 1;
+
+		Logger::Log("CHECKPOINT: GameWindow initialized", Logger::Level::INFO);
 
 		GameData::LoadSettings();
 

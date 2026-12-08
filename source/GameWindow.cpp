@@ -143,12 +143,24 @@ bool GameWindow::Init(bool headless)
 
 	// This needs to be called before any other SDL commands.
 #ifdef ES_VITA
-	SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");
-	if(!checkSDL(SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER | SDL_INIT_JOYSTICK)))
+    SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");
+
+    Logger::Log("VITA: Initializing SDL", Logger::Level::INFO);
+
+    if(!checkSDL(SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER | SDL_INIT_JOYSTICK)))
+    {
+        Logger::Log(
+            string("VITA: SDL_Init failed: ") + SDL_GetError(),
+            Logger::Level::ERROR
+        );
+        return false;
+    }
+
+    Logger::Log("VITA: SDL initialized successfully", Logger::Level::INFO);
 #else
-	if(!checkSDL(SDL_Init(SDL_INIT_VIDEO)))
+    if(!checkSDL(SDL_Init(SDL_INIT_VIDEO)))
+        return false;
 #endif
-		return false;
 
 	// Get details about the current display.
 #ifdef ES_VITA
@@ -232,6 +244,10 @@ bool GameWindow::Init(bool headless)
 #ifdef ES_USE_SDL3
 	mainWindow = SDL_CreateWindow("Endless Sky", windowWidth, windowHeight, headless ? 0 : flags);
 #else
+Logger::Log(mainWindow
+    ? "VITA: Window created"
+    : string("VITA: Window creation failed: ") + SDL_GetError(),
+	Logger::Level::INFO);
 	mainWindow = SDL_CreateWindow("Endless Sky", SDL_WINDOWPOS_UNDEFINED,
 		SDL_WINDOWPOS_UNDEFINED, windowWidth, windowHeight, headless ? 0 : flags);
 #endif
@@ -270,7 +286,12 @@ bool GameWindow::Init(bool headless)
 #endif
 	SDL_GL_SetAttribute(SDL_GL_ACCELERATED_VISUAL, 1);
 
+	Logger::Log("Creating OpenGL context", Logger::Level::INFO);
 	context = SDL_GL_CreateContext(mainWindow);
+	Logger::Log(context
+    ? "OpenGL context created"
+    : string("OpenGL context failed: ") + SDL_GetError(),
+	Logger::Level::INFO);
 #ifndef ES_GLES
 	if(!context)
 	{
@@ -281,7 +302,12 @@ bool GameWindow::Init(bool headless)
 		SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 2);
 #endif
 		SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, 0);
+		Logger::Log("Retrying OpenGL context", Logger::Level::INFO);
 		context = SDL_GL_CreateContext(mainWindow);
+		Logger::Log(context
+		? "OpenGL context created on OpenGL2 mode"
+		: string("OpenGL context failed: ") + SDL_GetError(),
+		Logger::Level::INFO);
 	}
 #endif
 	if(!context)

@@ -111,26 +111,16 @@ void Files::Init(const char *const *argv)
 	}
 #else
 	(void)argv;
-	resources = "ux0:data/endless-sky";
-	config = resources / "config";
-	filesystem::create_directories(resources);
 
-	// VPK resources are read-only under app0:. Stage them in ux0: on first launch
-	// so assets and writable state share the requested per-game directory.
+	// Read bundled resources directly from the installed VPK.
+	resources = "app0:/";
+
+	// Store saves, preferences, and other user data separately.
+	config = "ux0:data/endless-sky";
+	filesystem::create_directories(config);
+
 	if(!Exists(resources / "credits.txt"))
-	{
-		const filesystem::path bundled = "app0:/";
-		if(!Exists(bundled / "credits.txt"))
-			throw runtime_error("Unable to find bundled PS Vita resources.");
-
-		for(const char *folder : {"data", "images", "shaders", "sounds"})
-		{
-			filesystem::copy(bundled / folder, resources / folder,
-				filesystem::copy_options::recursive | filesystem::copy_options::overwrite_existing);
-		}
-		filesystem::copy_file(bundled / "credits.txt", resources / "credits.txt",
-			filesystem::copy_options::overwrite_existing);
-	}
+		throw runtime_error("Unable to find bundled PS Vita resources.");
 #endif
 
 #ifndef ES_VITA
@@ -170,10 +160,11 @@ void Files::Init(const char *const *argv)
 #endif
 	}
 #endif
+
+#ifndef ES_VITA
 	// If the resources are not here, search in the directories containing this
 	// one. This allows, for example, a Mac app that does not actually have the
 	// resources embedded within it.
-#ifndef ES_VITA
 	while(!Exists(resources / "credits.txt"))
 	{
 		if(!resources.has_parent_path() || resources.parent_path() == resources)
@@ -181,6 +172,7 @@ void Files::Init(const char *const *argv)
 		resources = resources.parent_path();
 	}
 #endif
+
 	dataPath = resources / "data";
 	imagePath = resources / "images";
 	soundPath = resources / "sounds";
@@ -207,11 +199,8 @@ void Files::Init(const char *const *argv)
 	config = filesystem::canonical(config);
 #endif
 
-#ifdef ES_VITA
-	savePath = resources / "saves";
-#else
 	savePath = config / "saves";
-#endif
+
 	CreateFolder(savePath);
 	pilotPath = config / "pilots";
 	CreateFolder(pilotPath);
