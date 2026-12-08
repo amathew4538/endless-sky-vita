@@ -33,4 +33,10 @@ hostile, Start opens the menu, and Select opens the map. The touchscreen is
 handled as a 960x544 mouse for panel and button interaction.
 
 vitaGL shader compilation requires the console's `libshacccg.suprx` runtime
-module. It is not included in the VPK.
+module. It is not included in the VPK. Vita3K requires the official PS Vita
+system firmware to be installed in its emulator data directory so the module is
+available to vitaGL. If the Vita3K log reports that
+`ur0:/data/libshacccg.suprx` and `ur0:data/external/libshacccg.suprx` are
+missing, shader translation is unavailable; a reported successful GL link does
+not mean the shaders are usable. The game now stops with an explicit error if
+vitaGL returns a linked shader program with no active uniforms or attributes.
