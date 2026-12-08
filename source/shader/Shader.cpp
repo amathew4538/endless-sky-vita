@@ -45,7 +45,6 @@ void Shader::Load(const char *vertex, const char *fragment)
 	string header = (firstLineEnd != string::npos) ? vStr.substr(0, firstLineEnd) : "unknown";
 	Logger::Log("Compiling shader: " + header, Logger::Level::INFO);
 
-
 	GLuint vertexShader = Compile(vertex, GL_VERTEX_SHADER);
 	GLuint fragmentShader = Compile(fragment, GL_FRAGMENT_SHADER);
 
@@ -57,43 +56,6 @@ void Shader::Load(const char *vertex, const char *fragment)
 	glAttachShader(program, fragmentShader);
 
 	glLinkProgram(program);
-	// Clear any errors left over from previous operations.
-	while(glGetError() != GL_NO_ERROR)
-		;
-
-	GLint linkStatus = -1;
-	glGetProgramiv(program, GL_LINK_STATUS, &linkStatus);
-	GLenum linkError = glGetError();
-
-	GLint activeUniforms = -1;
-	glGetProgramiv(program, GL_ACTIVE_UNIFORMS, &activeUniforms);
-	GLenum uniformError = glGetError();
-
-	GLint activeAttributes = -1;
-	glGetProgramiv(program, GL_ACTIVE_ATTRIBUTES, &activeAttributes);
-	GLenum attributeError = glGetError();
-
-	GLint scaleLocation = glGetUniformLocation(program, "scale");
-	GLenum scaleError = glGetError();
-
-	GLint offsetLocation = glGetAttribLocation(program, "offset");
-	GLenum offsetError = glGetError();
-
-	Logger::Log(
-		"Shader diagnostics:"
-		" program=" + to_string(program) +
-		" linked=" + to_string(linkStatus) +
-		" linkError=" + to_string(linkError) +
-		" uniforms=" + to_string(activeUniforms) +
-		" uniformError=" + to_string(uniformError) +
-		" attributes=" + to_string(activeAttributes) +
-		" attributeError=" + to_string(attributeError) +
-		" scale=" + to_string(scaleLocation) +
-		" scaleError=" + to_string(scaleError) +
-		" offset=" + to_string(offsetLocation) +
-		" offsetError=" + to_string(offsetError),
-		Logger::Level::INFO
-	);
 
 	#ifndef ES_VITA
 	glDetachShader(program, vertexShader);
@@ -113,6 +75,17 @@ void Shader::Load(const char *vertex, const char *fragment)
 
 		throw runtime_error("Linking OpenGL shader program failed.");
 	}
+
+#ifdef ES_VITA
+	GLint activeUniforms = 0;
+	GLint activeAttributes = 0;
+	glGetProgramiv(program, GL_ACTIVE_UNIFORMS, &activeUniforms);
+	glGetProgramiv(program, GL_ACTIVE_ATTRIBUTES, &activeAttributes);
+	if(!activeUniforms && !activeAttributes)
+		throw runtime_error("VitaGL linked a shader with no active uniforms or attributes. "
+			"Check that libshacccg.suprx is available; Vita3K requires its PS Vita system firmware "
+			"to be installed.");
+#endif
 }
 
 
@@ -127,28 +100,8 @@ GLuint Shader::Object() const noexcept
 GLint Shader::Attrib(const char *name) const
 {
 	GLint attrib = glGetAttribLocation(program, name);
-
 	if(attrib == -1)
-	{
-		GLenum err = glGetError();
-		GLint count = 0;
-		glGetProgramiv(program, GL_ACTIVE_UNIFORMS, &count);
-
-		string activeList;
-		for(GLint i = 0; i < count; ++i)
-		{
-			char uName[128];
-			GLsizei len = 0;
-			GLint size = 0;
-			GLenum type = 0;
-			glGetActiveUniform(program, i, sizeof(uName), &len, &size, &type, uName);
-			activeList += string(uName, len) + " ";
-		}
-
-		Logger::Log("Uniform \"" + string(name) + "\" not found. glError=" + to_string(err)
-			+ " | Active uniforms (" + to_string(count) + "): [" + activeList + "]", Logger::Level::ERROR);
-		throw runtime_error("Attribute \"" + string(name) + "\" not found in file" + to_string(program) + ".");
-	}
+		throw runtime_error("Attribute \"" + string(name) + "\" not found.");
 
 	return attrib;
 }
@@ -158,28 +111,8 @@ GLint Shader::Attrib(const char *name) const
 GLint Shader::Uniform(const char *name) const
 {
 	GLint uniform = glGetUniformLocation(program, name);
-
 	if(uniform == -1)
-	{
-		GLenum err = glGetError();
-		GLint count = 0;
-		glGetProgramiv(program, GL_ACTIVE_UNIFORMS, &count);
-
-		string activeList;
-		for(GLint i = 0; i < count; ++i)
-		{
-			char uName[128];
-			GLsizei len = 0;
-			GLint size = 0;
-			GLenum type = 0;
-			glGetActiveUniform(program, i, sizeof(uName), &len, &size, &type, uName);
-			activeList += string(uName, len) + " ";
-		}
-
-		Logger::Log("Uniform \"" + string(name) + "\" not found. glError=" + to_string(err)
-			+ " | Active uniforms (" + to_string(count) + "): [" + activeList + "]", Logger::Level::ERROR);
-		throw runtime_error("Uniform \"" + string(name) + "\" not found in file" + to_string(program) + ".");
-	}
+		throw runtime_error("Uniform \"" + string(name) + "\" not found.");
 
 	return uniform;
 }
@@ -241,13 +174,6 @@ GLuint Shader::Compile(const char *str, GLenum type)
 #endif
 
 	const GLchar *cText = contents.c_str();
-
-	Logger::Log(
-		string(type == GL_VERTEX_SHADER ? "VERTEX" : "FRAGMENT") +
-		" SHADER SOURCE:\n" + contents,
-		Logger::Level::INFO
-	);
-
 	glShaderSource(object, 1, &cText, nullptr);
 	glCompileShader(object);
 
