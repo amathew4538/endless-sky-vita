@@ -28,6 +28,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 
 #ifdef ES_VITA
 #include <psp2/kernel/processmgr.h>
+#include <vitaGL.h>
 #endif
 
 #include <cstring>
@@ -230,7 +231,7 @@ bool GameWindow::Init(bool headless)
 
 	// Settings that must be declared before the window creation.
 #ifdef ES_VITA
-	Uint32 flags = SDL_WINDOW_OPENGL;
+	Uint32 flags = SDL_WINDOW_OPENGL | SDL_WINDOW_SHOWN;
 #else
 	Uint32 flags = SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI;
 
@@ -244,12 +245,14 @@ bool GameWindow::Init(bool headless)
 #ifdef ES_USE_SDL3
 	mainWindow = SDL_CreateWindow("Endless Sky", windowWidth, windowHeight, headless ? 0 : flags);
 #else
-Logger::Log(mainWindow
-    ? "VITA: Window created"
-    : string("VITA: Window creation failed: ") + SDL_GetError(),
-	Logger::Level::INFO);
 	mainWindow = SDL_CreateWindow("Endless Sky", SDL_WINDOWPOS_UNDEFINED,
-		SDL_WINDOWPOS_UNDEFINED, windowWidth, windowHeight, headless ? 0 : flags);
+	SDL_WINDOWPOS_UNDEFINED, windowWidth, windowHeight, headless ? 0 : flags);
+	Logger::Log(mainWindow
+		? "VITA: Window created"
+		: string("VITA: Window creation failed: ") + SDL_GetError(),
+		mainWindow
+		? Logger::Level::INFO
+		: Logger::Level::ERROR);
 #endif
 
 	if(!mainWindow)
@@ -276,7 +279,9 @@ Logger::Log(mainWindow
 #ifdef ES_GLES
 	SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
 	SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
+	#ifndef ES_VITA
 	SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
+	#endif
 #ifdef ES_VITA
 	SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 2);
 	SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);

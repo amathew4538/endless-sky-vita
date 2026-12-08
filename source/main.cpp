@@ -88,6 +88,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 #endif
 
 #ifdef ES_VITA
+#include <psp2/kernel/processmgr.h>
 #include <psp2/kernel/sysmem.h>
 #include <psp2/kernel/clib.h>
 #endif
@@ -112,8 +113,20 @@ void PrintTestsTable();
 // Entry point for the EndlessSky executable
 int main(int argc, char *argv[])
 {
-	sceClibPrintf("CHECKPOINT: Main entered, no logging capibility");
+	// Whether the game has encountered errors while loading.
+	bool hasErrors = false;
+	// Ensure that we log errors to the errors.txt file.
+	Logger::SetLogCallback([&hasErrors](const string &errorMessage, Logger::Level level)
+	{
+		hasErrors |= level != Logger::Level::INFO;
+		Files::LogErrorToFile(errorMessage);
+	});
+
+#ifdef ES_VITA
+	sceClibPrintf("CHECKPOINT: Main entered\n");
+#endif
 	Logger::Log("CHECKPOINT: Main entered, logging working", Logger::Level::INFO);
+
 #ifdef _WIN32
 	WinVersion::Init();
 	// Handle command-line arguments
@@ -133,15 +146,8 @@ int main(int argc, char *argv[])
 	uint64_t nWorkerThreads = 0;
 	string testToRunName;
 
-	// Whether the game has encountered errors while loading.
-	bool hasErrors = false;
-	// Ensure that we log errors to the errors.txt file.
-	Logger::SetLogCallback([&hasErrors](const string &errorMessage, Logger::Level level)
-	{
-		hasErrors |= level != Logger::Level::INFO;
-		Files::LogErrorToFile(errorMessage);
-	});
 
+	Logger::Log("CHECKPOINT: Parsing Args", Logger::Level::INFO);
 	for(const char *const *it = argv + 1; *it; ++it)
 	{
 		string arg = *it;
@@ -187,6 +193,11 @@ int main(int argc, char *argv[])
 	catch(const exception &error)
 	{
 		Files::LogErrorToFile(error.what());
+
+		#ifdef ES_VITA
+		sceKernelExitProcess(1);
+		#endif
+
 		return 1;
 	}
 #else
@@ -224,6 +235,11 @@ int main(int argc, char *argv[])
 		if(isTesting && !GameData::Tests().Has(testToRunName))
 		{
 			Logger::Log("Test \"" + testToRunName + "\" not found.", Logger::Level::ERROR);
+
+			#ifdef ES_VITA
+			sceKernelExitProcess(1);
+			#endif
+
 			return 1;
 		}
 
@@ -280,9 +296,13 @@ int main(int argc, char *argv[])
 
 		Logger::Log("CHECKPOINT: About to initialize GameWindow", Logger::Level::INFO);
 
-		if(!GameWindow::Init(isTesting && !debugMode))
-			return 1;
+		if(!GameWindow::Init(isTesting && !debugMode)) {
+			#ifdef ES_VITA
+			sceKernelExitProcess(1);
+			#endif
 
+			return 1;
+		}
 		Logger::Log("CHECKPOINT: GameWindow initialized", Logger::Level::INFO);
 
 		GameData::LoadSettings();
@@ -316,6 +336,11 @@ int main(int argc, char *argv[])
 	{
 		Audio::Quit();
 		GameWindow::ExitWithError(error.what(), !isTesting);
+
+		#ifdef ES_VITA
+		sceKernelExitProcess(1);
+		#endif
+
 		return 1;
 	}
 

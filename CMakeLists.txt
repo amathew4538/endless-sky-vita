@@ -246,6 +246,7 @@ if(ES_VITA)
         vitaGL vitashark SceShaccCgExt mathneon
 
         # Vita system libraries.
+		SceIme_stub
         SceShaccCg_stub
         SceGxm_stub
         SceDisplay_stub
@@ -399,6 +400,7 @@ target_link_libraries(EndlessSky PRIVATE ExternalLibraries EndlessSkyLib $<TARGE
 if(ES_VITA)
     target_link_options(EndlessSky PRIVATE
         "-Wl,-u,pthread_cancel"
+		"LINKER:--defsym=__sce_headroom=0x10000"
     )
 endif()
 

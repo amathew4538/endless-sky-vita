@@ -571,19 +571,16 @@ void Files::LogErrorToFile(const string &message)
 {
 	if(!errorLog)
 	{
-#ifdef ES_VITA
-		errorLog = Open(resources / "error.txt", true);
-#else
+		#ifdef ES_VITA
+		errorLog = Open("ux0:data/endless-sky/errors.txt", true);
+		#else
 		errorLog = Open(config / "errors.txt", true);
-#endif
+		#endif
+
 		if(!errorLog)
 		{
-#ifdef ES_VITA
-			cerr << "Unable to create \"error.txt\" in \"" << resources.string() << "\"" << endl;
-#else
 			cerr << "Unable to create \"errors.txt\" " << (config.empty()
 				? "in current directory" : "in \"" + config.string() + "\"") << endl;
-#endif
 			return;
 		}
 	}
@@ -591,3 +588,4 @@ void Files::LogErrorToFile(const string &message)
 	Write(errorLog, message);
 	*errorLog << endl;
 }
+
