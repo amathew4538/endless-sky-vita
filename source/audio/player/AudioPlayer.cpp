@@ -29,8 +29,15 @@ namespace {
 
 
 
-AudioPlayer::AudioPlayer(SoundCategory category, unique_ptr<AudioSupplier> supplier, bool spatial)
+AudioPlayer::AudioPlayer(SoundCategory category, unique_ptr<AudioSupplier> supplier, bool spatial
+#ifdef ES_VITA
+	, const Sound *sound
+#endif
+	)
 	: category(category), spatial(spatial), audioSupplier(std::move(supplier))
+#ifdef ES_VITA
+	, sound(sound)
+#endif
 {
 }
 
@@ -198,6 +205,15 @@ AudioSupplier *AudioPlayer::Supplier() const
 {
 	return audioSupplier.get();
 }
+
+
+
+#ifdef ES_VITA
+const Sound *AudioPlayer::SoundEffect() const
+{
+	return sound;
+}
+#endif
 
 
 

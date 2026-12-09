@@ -17,10 +17,14 @@ resources are copied from the read-only application package to
 `config/` and `saves/` subdirectories; the error log is
 `ux0:data/endless-sky/error.txt`.
 
-The display is fixed at 960x544. To reduce decode peaks on Vita, sprite loading
-uses two worker threads, processes at most four main-thread uploads per frame,
-and ignores `@2x` textures. AVIF images and FLAC music are not decoded by this
-target; the game assets use PNG/JPEG images and MP3/WAV audio.
+The display is fixed at 960x544. Vita loads image dimensions at startup, then
+decodes/uploads sprites when first drawn and keeps a 48 MiB least-recently-used
+texture cache. Individual textures are reduced to at most 16 MiB if needed to
+fit Vita limits. `@2x` textures are ignored. WAV effects are decoded when first
+played and inactive samples are evicted to keep the audio cache near 8 MiB;
+currently playing sounds are retained until playback ends. AVIF images and FLAC
+music are not decoded by this target; the game assets use PNG/JPEG images and
+MP3/WAV audio.
 
 vitaGL's GLES 2 path does not provide the desktop texture-array upload used by
 the renderer. Vita sprite frames are therefore packed vertically into regular

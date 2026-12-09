@@ -20,6 +20,10 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 #include <filesystem>
 #include <memory>
 #include <string>
+#ifdef ES_VITA
+#include <atomic>
+#include <cstdint>
+#endif
 
 
 
@@ -28,6 +32,17 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 class Sound {
 public:
 	bool Load(const std::filesystem::path &path, const std::string &name);
+#ifdef ES_VITA
+	void SetName(const std::string &name);
+	void SetVariants(bool hasRegular, bool hasFast);
+	bool BeginLoad(bool isFast) const;
+	void MarkLoadFailed(bool isFast);
+	bool IsLoaded(bool isFast = false) const;
+	bool IsLoadFailed(bool isFast) const;
+	bool IsLoading() const;
+	std::size_t MemoryUsage() const;
+	void Unload();
+#endif
 
 	const std::string &Name() const;
 
@@ -42,5 +57,18 @@ private:
 	std::string name;
 	std::vector<AudioSupplier::sample_t> buffer;
 	std::vector<AudioSupplier::sample_t> buffer3x;
+#ifdef ES_VITA
+	enum class LoadState : uint8_t {
+		UNLOADED,
+		LOADING,
+		LOADED,
+		FAILED
+	};
+
+	mutable std::atomic<LoadState> regularState{LoadState::UNLOADED};
+	mutable std::atomic<LoadState> fastState{LoadState::UNLOADED};
+	bool hasRegularVariant = true;
+	bool hasFastVariant = false;
+#endif
 	bool isLooped = false;
 };

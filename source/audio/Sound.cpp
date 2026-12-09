@@ -36,23 +36,32 @@ namespace {
 
 bool Sound::Load(const filesystem::path &path, const string &name)
 {
-	if(path.extension() != ".wav")
-		return false;
-	this->name = name;
-
 	isLooped = path.stem().string().ends_with('~');
 	bool isFast = isLooped ? path.stem().string().ends_with("@3x~") : path.stem().string().ends_with("@3x");
-	vector<AudioSupplier::sample_t> &buf = isFast ? buffer3x : buffer;
+#ifdef ES_VITA
+	auto Fail = [this, isFast]
+	{
+		MarkLoadFailed(isFast);
+		return false;
+	};
+#else
+	auto Fail = [] { return false; };
+#endif
+
+	if(path.extension() != ".wav")
+		return Fail();
+	if(this->name.empty())
+		this->name = name;
 
 	shared_ptr<iostream> in = Files::Open(path);
 	if(!in)
-		return false;
+		return Fail();
 	uint32_t bytes = ReadHeader(in, AudioSupplier::SAMPLE_RATE);
 	if(!bytes)
 	{
 		Logger::Log("WAV file uses an unsupported format. Only 44100Hz little-endian 16-bit PCM is supported.",
 			Logger::Level::WARNING);
-		return false;
+		return Fail();
 	}
 
 	Logger::Log(
@@ -60,11 +69,18 @@ bool Sound::Load(const filesystem::path &path, const string &name)
 		+ " | Data size: " + to_string(bytes) + " bytes",
 		Logger::Level::INFO
 	);
-	// Read 16-bit mono from the file.
-	vector<char> data(bytes);
-	in->read(data.data(), bytes);
-
-	size_t outputSamples = 2ULL * data.size() / sizeof(AudioSupplier::sample_t);
+	// Read mono samples into the final stereo buffer, then expand in place.
+	if(bytes % sizeof(AudioSupplier::sample_t))
+		return Fail();
+	size_t monoSamples = bytes / sizeof(AudioSupplier::sample_t);
+	vector<AudioSupplier::sample_t> &buf = isFast ? buffer3x : buffer;
+	buf.resize(2 * monoSamples);
+	if(!in->read(reinterpret_cast<char *>(buf.data()), bytes))
+	{
+		vector<AudioSupplier::sample_t>().swap(buf);
+		return Fail();
+	}
+	size_t outputSamples = buf.size();
 
 	Logger::Log(
 		"Audio output buffer: " +
@@ -73,15 +89,95 @@ bool Sound::Load(const filesystem::path &path, const string &name)
 		Logger::Level::INFO
 	);
 
-	// Store 16-bit stereo buffer.
-	buf.resize(2 * data.size() / sizeof(AudioSupplier::sample_t));
-	for(size_t i = 0; i < buf.size() / 2; ++i)
+	for(size_t i = monoSamples; i-- > 0;)
 	{
-		buf[2 * i] = reinterpret_cast<AudioSupplier::sample_t *>(data.data())[i];
-		buf[2 * i + 1] = reinterpret_cast<AudioSupplier::sample_t *>(data.data())[i];
+		AudioSupplier::sample_t sample = buf[i];
+		buf[2 * i] = sample;
+		buf[2 * i + 1] = sample;
 	}
+#ifdef ES_VITA
+	(isFast ? fastState : regularState).store(LoadState::LOADED, memory_order_release);
+#endif
 	return true;
 }
+
+#ifdef ES_VITA
+void Sound::SetName(const string &name)
+{
+	this->name = name;
+}
+
+
+
+void Sound::SetVariants(bool hasRegular, bool hasFast)
+{
+	hasRegularVariant = hasRegular;
+	hasFastVariant = hasFast;
+}
+
+
+
+bool Sound::BeginLoad(bool isFast) const
+{
+	LoadState expected = LoadState::UNLOADED;
+	return (isFast ? fastState : regularState).compare_exchange_strong(
+		expected, LoadState::LOADING, memory_order_acq_rel);
+}
+
+
+
+void Sound::MarkLoadFailed(bool isFast)
+{
+	(isFast ? fastState : regularState).store(LoadState::FAILED, memory_order_release);
+}
+
+
+
+bool Sound::IsLoaded(bool isFast) const
+{
+	const bool regularLoaded = regularState.load(memory_order_acquire) == LoadState::LOADED;
+	const bool fastLoaded = fastState.load(memory_order_acquire) == LoadState::LOADED;
+	if(isFast && hasFastVariant)
+		return fastLoaded
+			|| (fastState.load(memory_order_acquire) == LoadState::FAILED && regularLoaded);
+	if(!isFast && hasRegularVariant)
+		return regularLoaded
+			|| (regularState.load(memory_order_acquire) == LoadState::FAILED && fastLoaded);
+	return regularLoaded || fastLoaded;
+}
+
+
+
+bool Sound::IsLoadFailed(bool isFast) const
+{
+	return (isFast ? fastState : regularState).load(memory_order_acquire) == LoadState::FAILED;
+}
+
+
+
+bool Sound::IsLoading() const
+{
+	return regularState.load(memory_order_acquire) == LoadState::LOADING
+		|| fastState.load(memory_order_acquire) == LoadState::LOADING;
+}
+
+
+
+size_t Sound::MemoryUsage() const
+{
+	return (buffer.size() + buffer3x.size()) * sizeof(AudioSupplier::sample_t);
+}
+
+
+
+void Sound::Unload()
+{
+	vector<AudioSupplier::sample_t>().swap(buffer);
+	vector<AudioSupplier::sample_t>().swap(buffer3x);
+	regularState.store(LoadState::UNLOADED, memory_order_release);
+	fastState.store(LoadState::UNLOADED, memory_order_release);
+}
+#endif
 
 
 

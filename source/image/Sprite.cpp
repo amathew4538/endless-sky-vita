@@ -17,6 +17,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 
 #include "../text/Format.h"
 #include "ImageBuffer.h"
+#include "SpriteLoadManager.h"
 #include "../Logger.h"
 #include "../Preferences.h"
 
@@ -25,7 +26,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 using namespace std;
 
 namespace {
-	void AddBuffer(const string &name, ImageBuffer &buffer, uint32_t *target, bool noReduction)
+	size_t AddBuffer(const string &name, ImageBuffer &buffer, uint32_t *target, bool noReduction)
 	{
 		// Check whether this sprite is large enough to require size reduction.
 		Preferences::LargeGraphicsReduction setting = Preferences::GetLargeGraphicsReduction();
@@ -90,12 +91,19 @@ namespace {
 #ifdef ES_VITA
 		GLint maxTextureSize = 0;
 		glGetIntegerv(GL_MAX_TEXTURE_SIZE, &maxTextureSize);
-		while(buffer.Height() * buffer.Frames() > maxTextureSize)
+		constexpr size_t MAX_TEXTURE_BYTES = 16 * 1024 * 1024;
+		auto ExceedsVitaLimits = [&]
+		{
+			return buffer.Width() > maxTextureSize || buffer.Height() * buffer.Frames() > maxTextureSize
+				|| static_cast<size_t>(buffer.Width()) * buffer.Height() * buffer.Frames() * sizeof(uint32_t)
+					> MAX_TEXTURE_BYTES;
+		};
+		while(ExceedsVitaLimits())
 		{
 			if(!buffer.ShrinkToHalfSize())
 				break;
 		}
-		if(buffer.Height() * buffer.Frames() > maxTextureSize)
+		if(ExceedsVitaLimits())
 		{
 			Logger::Log("Sprite \"" + name + "\" exceeds the Vita texture size limit.",
 				Logger::Level::WARNING);
@@ -103,7 +111,7 @@ namespace {
 			glDeleteTextures(1, target);
 			*target = 0;
 			buffer.Clear();
-			return;
+			return 0;
 		}
 		glTexImage2D(type, 0, GL_RGBA, buffer.Width(), buffer.Height() * buffer.Frames(),
 			0, GL_RGBA, GL_UNSIGNED_BYTE, buffer.Pixels());
@@ -125,7 +133,10 @@ namespace {
 		glBindTexture(type, 0);
 
 		// Free the ImageBuffer memory.
+		size_t bytes = static_cast<size_t>(buffer.Width()) * buffer.Height() * buffer.Frames()
+			* sizeof(uint32_t);
 		buffer.Clear();
+		return bytes;
 	}
 }
 
@@ -166,6 +177,7 @@ bool Sprite::HasDimensions() const
 void Sprite::AddFrames(ImageBuffer &buffer1x, ImageBuffer &buffer2x, bool noReduction)
 {
 	isLoaded = true;
+	textureMemoryBytes = 0;
 	// The 1x image determines the dimensions of the sprite's size
 	// and its number of frames. ImageSet should ensure that either 1x
 	// and 2x buffers contain the same number of frames, or the 2x buffer
@@ -181,11 +193,11 @@ void Sprite::AddFrames(ImageBuffer &buffer1x, ImageBuffer &buffer2x, bool noRedu
 	// Use only the 2x resolution image if it is provided.
 	if(buffer2x.Pixels())
 	{
-		AddBuffer(name, buffer2x, &texture, noReduction);
+		textureMemoryBytes = AddBuffer(name, buffer2x, &texture, noReduction);
 		buffer1x.Clear();
 	}
 	else
-		AddBuffer(name, buffer1x, &texture, noReduction);
+		textureMemoryBytes = AddBuffer(name, buffer1x, &texture, noReduction);
 }
 
 
@@ -207,11 +219,11 @@ void Sprite::AddSwizzleMaskFrames(ImageBuffer &buffer1x, ImageBuffer &buffer2x, 
 	// Use only the 2x resolution image if it is provided.
 	if(buffer2x.Pixels())
 	{
-		AddBuffer(name, buffer2x, &swizzleMask, noReduction);
+		textureMemoryBytes += AddBuffer(name, buffer2x, &swizzleMask, noReduction);
 		buffer1x.Clear();
 	}
 	else
-		AddBuffer(name, buffer1x, &swizzleMask, noReduction);
+		textureMemoryBytes += AddBuffer(name, buffer1x, &swizzleMask, noReduction);
 }
 
 
@@ -219,6 +231,11 @@ void Sprite::AddSwizzleMaskFrames(ImageBuffer &buffer1x, ImageBuffer &buffer2x, 
 bool Sprite::IsLoaded() const
 {
 	return isLoaded;
+}
+
+std::size_t Sprite::MemoryUsage() const
+{
+	return textureMemoryBytes;
 }
 
 
@@ -237,6 +254,7 @@ void Sprite::Unload()
 		swizzleMask = 0;
 	}
 	isLoaded = false;
+	textureMemoryBytes = 0;
 	// Dimension and frame information is retained.
 }
 
@@ -299,6 +317,9 @@ Point Sprite::Center() const
 // Get the texture index.
 uint32_t Sprite::Texture() const
 {
+#ifdef ES_VITA
+	SpriteLoadManager::LoadOnDemand(this);
+#endif
 	return texture;
 }
 
@@ -307,5 +328,8 @@ uint32_t Sprite::Texture() const
 // Get the texture index.
 uint32_t Sprite::SwizzleMask() const
 {
+#ifdef ES_VITA
+	SpriteLoadManager::LoadOnDemand(this);
+#endif
 	return swizzleMask;
 }

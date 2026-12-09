@@ -22,6 +22,10 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 
 #include <memory>
 
+#ifdef ES_VITA
+class Sound;
+#endif
+
 
 
 /// Audio players can play audio from a single supplier at a varying volume, supporting pause/resume functionality.
@@ -31,7 +35,11 @@ class AudioPlayer {
 public:
 	/// Creates a new audio player with the given audio.
 	/// Please note that the audio isn't loaded from the supplier until the Play() call.
-	AudioPlayer(SoundCategory category, std::unique_ptr<AudioSupplier> supplier, bool spatial = true);
+	AudioPlayer(SoundCategory category, std::unique_ptr<AudioSupplier> supplier, bool spatial = true
+#ifdef ES_VITA
+		, const Sound *sound = nullptr
+#endif
+	);
 	virtual ~AudioPlayer();
 
 	/// Updates the queued music of the player. This step may also mark the player as finished.
@@ -63,6 +71,9 @@ public:
 
 	/// The supplier of the player. Never null.
 	AudioSupplier *Supplier() const;
+#ifdef ES_VITA
+	const Sound *SoundEffect() const;
+#endif
 
 
 protected:
@@ -86,6 +97,9 @@ protected:
 	ALuint alSource = 0;
 	/// The data supplier; never null.
 	std::unique_ptr<AudioSupplier> audioSupplier;
+#ifdef ES_VITA
+	const Sound *sound = nullptr;
+#endif
 
 	/// Whether the player has terminated.
 	bool done = false;
