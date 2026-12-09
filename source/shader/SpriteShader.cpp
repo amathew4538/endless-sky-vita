@@ -66,7 +66,7 @@ void SpriteShader::Init()
 	positionI = shader->Uniform("position");
 	transformI = shader->Uniform("transform");
 	blurI = shader->Uniform("blur");
-	clipI = shader->Uniform("clip");
+	clipI = shader->Uniform("clipLimit");
 	alphaI = shader->Uniform("alpha");
 	swizzleMatrixI = shader->Uniform("swizzleMatrix");
 	swizzleMaskI = shader->Uniform("swizzleMask");

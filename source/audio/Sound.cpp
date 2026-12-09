@@ -55,9 +55,23 @@ bool Sound::Load(const filesystem::path &path, const string &name)
 		return false;
 	}
 
+	Logger::Log(
+		"Loading WAV: " + path.string()
+		+ " | Data size: " + to_string(bytes) + " bytes",
+		Logger::Level::INFO
+	);
 	// Read 16-bit mono from the file.
 	vector<char> data(bytes);
 	in->read(data.data(), bytes);
+
+	size_t outputSamples = 2ULL * data.size() / sizeof(AudioSupplier::sample_t);
+
+	Logger::Log(
+		"Audio output buffer: " +
+		to_string(outputSamples * sizeof(AudioSupplier::sample_t))
+		+ " bytes",
+		Logger::Level::INFO
+	);
 
 	// Store 16-bit stereo buffer.
 	buf.resize(2 * data.size() / sizeof(AudioSupplier::sample_t));

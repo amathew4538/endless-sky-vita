@@ -68,9 +68,28 @@ void Shader::Load(const char *vertex, const char *fragment)
 	{
 		GLint maxLength = 0;
 		glGetProgramiv(program, GL_INFO_LOG_LENGTH, &maxLength);
-		vector<GLchar> infoLog(maxLength);
-		glGetProgramInfoLog(program, maxLength, &maxLength, &infoLog[0]);
-		string error(infoLog.data());
+
+		string error;
+
+		if(maxLength > 0)
+		{
+			vector<GLchar> infoLog(static_cast<size_t>(maxLength), '\0');
+			GLsizei written = 0;
+
+			glGetProgramInfoLog(
+				program,
+				maxLength,
+				&written,
+				infoLog.data()
+			);
+
+			if(written > 0)
+				error.assign(infoLog.data(), static_cast<size_t>(written));
+		}
+
+		if(error.empty())
+			error = "No program information log available.";
+
 		Logger::Log(error, Logger::Level::ERROR);
 
 		throw runtime_error("Linking OpenGL shader program failed.");

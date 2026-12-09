@@ -70,14 +70,15 @@ void main() {
 		const float divisor = float(range * (range + 2) + 1);
 		for(int i = -range; i <= range; ++i)
 		{
-			float scale = float(range + 1 - abs(i)) / divisor;
+			int absIndex = (i < 0) ? -i : i;
+			float sampleWeight = float(range + 1 - absIndex) / divisor;
 			vec2 coord = fragTexCoord + (blur * float(i)) / float(range);
 			if(fade != 0.f)
-				color += scale * mix(
+				color += sampleWeight * mix(
 					sampleSprite(coord, first),
 					sampleSprite(coord, second), fade);
 			else
-				color += scale * sampleSprite(coord, first);
+				color += sampleWeight * sampleSprite(coord, first);
 		}
 	}
 	if(useSwizzle > 0)

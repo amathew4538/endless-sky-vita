@@ -97,6 +97,7 @@ using namespace std;
 
 #ifdef ES_VITA
 size_t GetInitialFreeMem();
+static void LogVitaMemory(const char *where);
 const size_t initialFree = []() {
 	return GetInitialFreeMem();
 }();
@@ -124,6 +125,7 @@ int main(int argc, char *argv[])
 
 #ifdef ES_VITA
 	sceClibPrintf("CHECKPOINT: Main entered\n");
+	LogVitaMemory("main entered");
 #endif
 	Logger::Log("CHECKPOINT: Main entered, logging working", Logger::Level::INFO);
 
@@ -189,6 +191,7 @@ int main(int argc, char *argv[])
 		Logger::Log("CHECKPOINT: Files::Init starting", Logger::Level::INFO);
 		Files::Init(argv);
 		Logger::Log("CHECKPOINT: Files::Init completed", Logger::Level::INFO);
+		LogVitaMemory("files initialized");
 	}
 	catch(const exception &error)
 	{
@@ -226,6 +229,7 @@ int main(int argc, char *argv[])
 			isConsoleOnly || checkAssets || (isTesting && !debugMode));
 
 		Logger::Log("CHECKPOINT: GameData::BeginLoad returned", Logger::Level::INFO);
+		LogVitaMemory("game data loaded");
 
 		// If we are not using the UI, or performing some automated task, we should load
 		// all data now.
@@ -304,6 +308,7 @@ int main(int argc, char *argv[])
 			return 1;
 		}
 		Logger::Log("CHECKPOINT: GameWindow initialized", Logger::Level::INFO);
+		LogVitaMemory("game window initialized");
 
 		GameData::LoadSettings();
 
@@ -319,7 +324,9 @@ int main(int argc, char *argv[])
 			GameWindow::Step();
 		}
 
+		LogVitaMemory("pre-audio initialize");
 		Audio::Init(GameData::Sources());
+		LogVitaMemory("audio initialized");
 
 		if(isTesting && !noTestMute)
 			Audio::SetVolume(0, SoundCategory::MASTER);
@@ -358,17 +365,46 @@ int main(int argc, char *argv[])
 }
 
 
-#ifdef ES_VITA
 // Gets the initial memory size of the PSVita
 size_t GetInitialFreeMem() {
+	#ifdef ES_VITA
 	SceKernelFreeMemorySizeInfo info;
 	std::memset(&info, 0, sizeof(info));
 	info.size = sizeof(info);
 	sceKernelGetFreeMemorySize(&info);
 	return info.size_user + info.size_cdram + info.size_phycont;
+	#endif
 }
-#endif
 
+static void LogVitaMemory(const char *where)
+{
+	#ifdef ES_VITA
+	SceKernelFreeMemorySizeInfo info{};
+    info.size = sizeof(info);
+
+    int result = sceKernelGetFreeMemorySize(&info);
+    if(result < 0)
+    {
+		Logger::Log(
+			"Memory query failed: " + to_string(result),
+            Logger::Level::WARNING
+        );
+        return;
+    }
+
+    constexpr unsigned int MiB = 1024u * 1024u;
+
+    Logger::Log(
+		string("MEMORY [") + where + "] "
+        + "USER_RW: " + to_string(info.size_user / MiB) + " MiB free, "
+        + "CDRAM: " + to_string(info.size_cdram / MiB) + " MiB free, "
+        + "PHYCONT: " + to_string(info.size_phycont / MiB) + " MiB free, "
+		+ "VGL RAM: " + to_string(vglMemFree(VGL_MEM_RAM) / MiB) + "/" + to_string(vglMemTotal(VGL_MEM_RAM) / MiB) + " MiB, "
+		+ "VGL VRAM: " + to_string(vglMemFree(VGL_MEM_VRAM) / MiB) + "/" + to_string(vglMemTotal(VGL_MEM_VRAM) / MiB) + " MiB",
+        Logger::Level::INFO
+    );
+	#endif
+}
 
 void GameLoop(PlayerInfo &player, TaskQueue &queue, const Conversation &conversation,
 		const string &testToRunName, bool debugMode)
