@@ -17,6 +17,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 
 #include "../Point.h"
 
+#include <cstddef>
 #include <cstdint>
 #include <string>
 
@@ -48,6 +49,7 @@ public:
 	void AddSwizzleMaskFrames(ImageBuffer &buffer1x, ImageBuffer &buffer2x, bool noReduction);
 	// Whether the textures for this sprite have been uploaded yet.
 	bool IsLoaded() const;
+	std::size_t MemoryUsage() const;
 	// Free up all textures loaded for this sprite.
 	void Unload();
 
@@ -79,6 +81,7 @@ private:
 
 	uint32_t texture{};
 	uint32_t swizzleMask{};
+	std::size_t textureMemoryBytes = 0;
 	bool isLoaded = false;
 
 	float width = 0.f;

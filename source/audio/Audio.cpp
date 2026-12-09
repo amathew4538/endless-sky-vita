@@ -29,9 +29,16 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 
 #include <algorithm>
 #include <cmath>
+#include <condition_variable>
+#include <cstdint>
 #include <map>
 #include <memory>
 #include <mutex>
+#include <set>
+#ifdef ES_VITA
+#include <new>
+#include <stdexcept>
+#endif
 #include <thread>
 #include <vector>
 
@@ -86,6 +93,15 @@ namespace {
 
 	// Sound resources that have been loaded from files.
 	map<string, Sound> sounds;
+#ifdef ES_VITA
+	struct SoundPaths {
+		filesystem::path regular;
+		filesystem::path fast;
+	};
+	map<string, SoundPaths> soundPaths;
+	map<const Sound *, uint64_t> soundLastUsed;
+	uint64_t soundUseCounter = 0;
+#endif
 
 	/// The active audio sources
 	vector<shared_ptr<AudioPlayer>> players;
@@ -95,6 +111,10 @@ namespace {
 	// Queue and thread for loading sound files in the background.
 	map<string, filesystem::path> loadQueue;
 	thread loadThread;
+#ifdef ES_VITA
+	condition_variable loadCondition;
+	bool stopLoading = false;
+#endif
 
 	// The current position of the "listener," i.e. the center of the screen.
 	Point listener;
@@ -109,6 +129,94 @@ namespace {
 	// If we paused the audio multiple times, only resume it after the same number of Resume() calls.
 	// We start with -2, so when MenuPanel and PlanetPanel opens up the first time, it doesn't pause the loading sounds.
 	int pauseCount = -2;
+
+#ifdef ES_VITA
+	bool RequestSoundLoad(const Sound *sound, bool isFast)
+	{
+		unique_lock<mutex> lock(audioMutex);
+		auto paths = soundPaths.find(sound->Name());
+		if(paths == soundPaths.end())
+			return false;
+
+		if(sound->IsLoaded(isFast))
+			return true;
+
+		bool loadFast = isFast && !paths->second.fast.empty();
+		filesystem::path path = loadFast ? paths->second.fast : paths->second.regular;
+		if(path.empty() || sound->IsLoadFailed(loadFast))
+		{
+			loadFast = !loadFast;
+			path = loadFast ? paths->second.fast : paths->second.regular;
+		}
+		if(path.empty() || sound->IsLoadFailed(loadFast))
+			return false;
+
+		if(!sound->BeginLoad(loadFast))
+			return true;
+
+		const string queueName = sound->Name() + (loadFast ? "@3x" : "");
+		loadQueue[queueName] = std::move(path);
+		if(!loadThread.joinable())
+		{
+			stopLoading = false;
+			loadThread = thread(&Load);
+		}
+		lock.unlock();
+		loadCondition.notify_one();
+		return true;
+	}
+
+
+
+	void TrimSoundCache()
+	{
+		constexpr size_t SOUND_CACHE_LIMIT = 8 * 1024 * 1024;
+		set<const Sound *> active;
+		for(const auto &player : players)
+			if(const Sound *sound = player->SoundEffect())
+				active.insert(sound);
+
+		set<const Sound *> pending;
+		for(const auto &[sound, entry] : soundQueue)
+			pending.insert(sound);
+
+		unique_lock<mutex> lock(audioMutex);
+		for(const auto &[sound, entry] : deferred)
+			pending.insert(sound);
+
+		size_t bytes = 0;
+		for(const auto &[name, sound] : sounds)
+			if(sound.IsLoaded())
+				bytes += sound.MemoryUsage();
+
+		while(bytes > SOUND_CACHE_LIMIT)
+		{
+			auto candidate = sounds.end();
+			uint64_t oldestUse = UINT64_MAX;
+			for(auto it = sounds.begin(); it != sounds.end(); ++it)
+			{
+				const Sound *sound = &it->second;
+				if(!sound->IsLoaded() || sound->IsLoading() || active.contains(sound) || pending.contains(sound))
+					continue;
+				auto used = soundLastUsed.find(sound);
+				const uint64_t lastUse = used == soundLastUsed.end() ? 0 : used->second;
+				if(candidate == sounds.end() || lastUse < oldestUse)
+				{
+					candidate = it;
+					oldestUse = lastUse;
+				}
+			}
+			if(candidate == sounds.end())
+				break;
+
+			const Sound *sound = &candidate->second;
+			const size_t released = candidate->second.MemoryUsage();
+			candidate->second.Unload();
+			soundLastUsed.erase(sound);
+			bytes -= released;
+		}
+	}
+#endif
 }
 
 
@@ -148,6 +256,37 @@ void Audio::Init(const vector<filesystem::path> &sources)
 // Get all the sound files in the game data and all plugins.
 void Audio::LoadSounds(const vector<filesystem::path> &sources)
 {
+#ifdef ES_VITA
+	map<string, SoundPaths> indexedPaths;
+	for(const auto &source : sources)
+	{
+		filesystem::path root = source / "sounds";
+		for(const auto &path : Files::RecursiveList(root))
+		{
+			if(path.extension() != ".wav")
+				continue;
+
+			string name = (path.parent_path() / path.stem()).lexically_relative(root).generic_string();
+			if(name.ends_with('~'))
+				name.resize(name.length() - 1);
+			bool isFast = name.ends_with("@3x");
+			if(isFast)
+				name.resize(name.length() - 3);
+
+			SoundPaths &paths = indexedPaths[name];
+			(isFast ? paths.fast : paths.regular) = path;
+		}
+	}
+
+	unique_lock<mutex> lock(audioMutex);
+	soundPaths = std::move(indexedPaths);
+	for(const auto &[name, paths] : soundPaths)
+	{
+		Sound &sound = sounds[name];
+		sound.SetName(name);
+		sound.SetVariants(!paths.regular.empty(), !paths.fast.empty());
+	}
+#else
 	for(const auto &source : sources)
 	{
 		filesystem::path root = source / "sounds";
@@ -168,6 +307,7 @@ void Audio::LoadSounds(const vector<filesystem::path> &sources)
 	// Begin loading the files.
 	if(!loadQueue.empty())
 		loadThread = thread(&Load);
+#endif
 }
 
 
@@ -190,6 +330,9 @@ void Audio::CheckReferences(bool parseOnly)
 // Report the progress of loading sounds.
 double Audio::GetProgress()
 {
+#ifdef ES_VITA
+	return 1.;
+#else
 	unique_lock<mutex> lock(audioMutex);
 
 	if(loadQueue.empty())
@@ -198,6 +341,7 @@ double Audio::GetProgress()
 	double done = sounds.size();
 	double total = done + loadQueue.size();
 	return done / total;
+#endif
 }
 
 
@@ -226,6 +370,16 @@ void Audio::SetVolume(double level, SoundCategory category)
 const Sound *Audio::Get(const string &name)
 {
 	unique_lock<mutex> lock(audioMutex);
+#ifdef ES_VITA
+	auto paths = soundPaths.find(name);
+	if(paths != soundPaths.end())
+	{
+		Sound &sound = sounds[name];
+		sound.SetName(name);
+		sound.SetVariants(!paths->second.regular.empty(), !paths->second.fast.empty());
+		return &sound;
+	}
+#endif
 	return &sounds[name];
 }
 
@@ -260,8 +414,15 @@ void Audio::Play(const Sound *sound, SoundCategory category)
 // "listener". This will make it softer and change the left / right balance.
 void Audio::Play(const Sound *sound, const Point &position, SoundCategory category)
 {
-	if(!isInitialized || !sound || sound->Buffer().empty() || !volume[SoundCategory::MASTER])
+	if(!isInitialized || !sound || !volume[SoundCategory::MASTER])
 		return;
+#ifndef ES_VITA
+	if(sound->Buffer().empty())
+		return;
+#else
+	if(sound->Name().empty())
+		return;
+#endif
 
 	// Place sounds from the main thread directly into the queue. They are from
 	// the UI, and the Engine may not be running right now to call Update().
@@ -392,8 +553,25 @@ void Audio::Step(bool isFastForward)
 
 	// Now, what is left in the queue is sounds that want to play, and that do
 	// not correspond to an existing source.
-	for(const auto &[sound, entry] : soundQueue)
+	for(auto it = soundQueue.begin(); it != soundQueue.end();)
 	{
+		const Sound *sound = it->first;
+		const QueueEntry &entry = it->second;
+#ifdef ES_VITA
+		if(!sound->IsLoaded(isFastForward))
+		{
+			if(!RequestSoundLoad(sound, isFastForward))
+				it = soundQueue.erase(it);
+			else
+				++it;
+			continue;
+		}
+		if(sound->Buffer().empty())
+		{
+			it = soundQueue.erase(it);
+			continue;
+		}
+#endif
 		unique_ptr<AudioSupplier> supplier = sound->CreateSupplier();
 		supplier->Set3x(isFastForward);
 		shared_ptr<AudioPlayer> player;
@@ -401,11 +579,24 @@ void Audio::Step(bool isFastForward)
 		{
 			unique_ptr<Fade> fade = make_unique<Fade>();
 			fade->AddSource(std::move(supplier));
+#ifdef ES_VITA
+			player = make_shared<AudioPlayer>(entry.category, std::move(fade), true, sound);
+#else
 			player = make_shared<AudioPlayer>(entry.category, std::move(fade));
+#endif
 			loopingPlayers.emplace(sound, player);
 		}
 		else
+		{
+#ifdef ES_VITA
+			player = make_shared<AudioPlayer>(entry.category, std::move(supplier), true, sound);
+#else
 			player = make_shared<AudioPlayer>(entry.category, std::move(supplier));
+#endif
+		}
+#ifdef ES_VITA
+		soundLastUsed[sound] = ++soundUseCounter;
+#endif
 
 		player->Init();
 		player->SetVolume(Volume(entry.category));
@@ -413,11 +604,15 @@ void Audio::Step(bool isFastForward)
 		player->Play();
 
 		players.emplace_back(player);
+		it = soundQueue.erase(it);
 	}
-	soundQueue.clear();
 
 	if(musicPlayer && musicPlayer->IsFinished())
 		musicPlayer.reset();
+
+#ifdef ES_VITA
+	TrimSoundCache();
+#endif
 }
 
 
@@ -427,6 +622,16 @@ void Audio::Quit()
 {
 	// First, check if sounds are still being loaded in a separate thread, and
 	// if so interrupt that thread and wait for it to quit.
+#ifdef ES_VITA
+	{
+		unique_lock<mutex> lock(audioMutex);
+		stopLoading = true;
+		loadQueue.clear();
+	}
+	loadCondition.notify_all();
+	if(loadThread.joinable())
+		loadThread.join();
+#else
 	unique_lock<mutex> lock(audioMutex);
 	if(!loadQueue.empty())
 		loadQueue.clear();
@@ -436,6 +641,7 @@ void Audio::Quit()
 		loadThread.join();
 		lock.lock();
 	}
+#endif
 
 	// Now, stop and delete any OpenAL sources that are playing.
 	players.clear();
@@ -444,6 +650,10 @@ void Audio::Quit()
 
 	// Free the memory buffers for all the sound resources.
 	sounds.clear();
+#ifdef ES_VITA
+	soundPaths.clear();
+	soundLastUsed.clear();
+#endif
 
 	// Close the connection to the OpenAL library.
 	if(context)
@@ -484,6 +694,58 @@ namespace {
 	// Thread entry point for loading sounds.
 	void Load()
 	{
+#ifdef ES_VITA
+		while(true)
+		{
+			string queuedName;
+			filesystem::path path;
+			Sound *sound;
+			bool isFast;
+			{
+				unique_lock<mutex> lock(audioMutex);
+				loadCondition.wait(lock, [] { return stopLoading || !loadQueue.empty(); });
+				if(stopLoading)
+					return;
+
+				auto it = loadQueue.begin();
+				queuedName = it->first;
+				path = std::move(it->second);
+				loadQueue.erase(it);
+
+				isFast = queuedName.ends_with("@3x");
+				string name = queuedName;
+				if(isFast)
+					name.resize(name.size() - 3);
+				sound = &sounds[name];
+			}
+
+			bool loaded = false;
+			try
+			{
+				loaded = sound->Load(path, sound->Name());
+			}
+			catch(const bad_alloc &)
+			{
+				sound->MarkLoadFailed(isFast);
+				Logger::Log("Unable to load sound \"" + sound->Name() + "\" from path: " + path.string()
+					+ " (insufficient memory)", Logger::Level::WARNING);
+				continue;
+			}
+			catch(const length_error &)
+			{
+				sound->MarkLoadFailed(isFast);
+				Logger::Log("Unable to load sound \"" + sound->Name() + "\" from path: " + path.string()
+					+ " (sample is too large)", Logger::Level::WARNING);
+				continue;
+			}
+			if(!loaded)
+			{
+				sound->MarkLoadFailed(isFast);
+				Logger::Log("Unable to load sound \"" + sound->Name() + "\" from path: " + path.string(),
+					Logger::Level::WARNING);
+			}
+		}
+#else
 		string name;
 		filesystem::path path;
 		Sound *sound;
@@ -515,5 +777,6 @@ namespace {
 				Logger::Log("Unable to load sound \"" + name + "\" from path: " + path.string(),
 					Logger::Level::WARNING);
 		}
+#endif
 	}
 }

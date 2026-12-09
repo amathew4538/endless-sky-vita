@@ -21,9 +21,15 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 #include "Sprite.h"
 #include "SpriteSet.h"
 #include "../TaskQueue.h"
+#ifdef ES_VITA
+#include "../Logger.h"
+#endif
 
+#include <algorithm>
 #include <atomic>
+#include <cstdint>
 #include <map>
+#include <mutex>
 #include <queue>
 #include <ranges>
 #include <set>
@@ -47,6 +53,10 @@ namespace {
 	set<string> deferredFolders;
 	// The sprites that use deferred loading.
 	map<const Sprite *, shared_ptr<ImageSet>> deferred;
+	mutex deferredMutex;
+#ifdef ES_VITA
+	set<const Sprite *> dimensionsLoaded;
+#endif
 	// Up to 20 landscape images will be preloaded at a time, with the oldest being culled to make room for new ones.
 	constexpr int LANDSCAPE_LIMIT = 20;
 	map<const Sprite *, int> preloadedLandscapes;
@@ -58,6 +68,16 @@ namespace {
 	// Scenes remain loaded for only one in-game day before they're culled, as they are not commonly requested.
 	// Most scenes are only ever used in a single conversation, for example.
 	set<const Sprite *> loadedScenes;
+#ifdef ES_VITA
+	struct ResidentSprite {
+		size_t bytes;
+		uint64_t lastUsedFrame;
+	};
+	constexpr size_t TEXTURE_CACHE_LIMIT = 48 * 1024 * 1024;
+	map<const Sprite *, ResidentSprite> residentSprites;
+	size_t residentTextureBytes = 0;
+	uint64_t currentFrame = 0;
+#endif
 	// Missions and events can add new sprites to the player's current area that may need to be loaded.
 	// The code that makes these changes may not have access to the TaskQueue in UI, so they
 	// instead send a message to the SpriteLoadManager to tell the current Panel to recheck which
@@ -69,11 +89,44 @@ namespace {
 	// should be deferred until needed.
 	bool IsDeferredFolder(const filesystem::path &path)
 	{
+#ifdef ES_VITA
+		return !path.empty();
+#else
 		if(path.empty())
 			return false;
 		filesystem::path pathStart = *path.begin();
 		return deferredFolders.contains(pathStart.string());
+#endif
 	}
+
+#ifdef ES_VITA
+	size_t EstimateTextureBytes(const Sprite *sprite)
+	{
+		const uint64_t pixels = static_cast<uint64_t>(sprite->Width()) * sprite->Height()
+			* max(1, sprite->Frames());
+		return static_cast<size_t>(min<uint64_t>(pixels * sizeof(uint32_t) * 2, TEXTURE_CACHE_LIMIT));
+	}
+
+	void EvictUnusedSprites(size_t needed, const Sprite *keep = nullptr)
+	{
+		while(residentTextureBytes + needed > TEXTURE_CACHE_LIMIT)
+		{
+			auto candidate = residentSprites.end();
+			for(auto it = residentSprites.begin(); it != residentSprites.end(); ++it)
+				if(it->first != keep && it->second.lastUsedFrame != currentFrame
+					&& (candidate == residentSprites.end()
+						|| it->second.lastUsedFrame < candidate->second.lastUsedFrame))
+					candidate = it;
+			if(candidate == residentSprites.end())
+				return;
+
+			Sprite *sprite = SpriteSet::Modify(candidate->first->Name());
+			sprite->Unload();
+			residentTextureBytes -= candidate->second.bytes;
+			residentSprites.erase(candidate);
+		}
+	}
+#endif
 
 	// Loads a sprite and queues it for upload to the GPU.
 	void UnloadSprite(TaskQueue &queue, const Sprite *sprite)
@@ -105,11 +158,19 @@ namespace {
 	{
 		// Deferred images are only minimally loaded so that their dimensions are known.
 		Sprite *sprite = SpriteSet::Modify(image->Name());
-		if(deferred.contains(sprite))
+		bool isDeferred;
+		{
+			lock_guard lock(deferredMutex);
+			isDeferred = deferred.contains(sprite);
+		}
+		if(isDeferred)
 		{
 			queue.Run([image, sprite] { image->LoadDimensions(sprite); },
-				[&queue]
+				[&queue, sprite]
 				{
+#ifdef ES_VITA
+					dimensionsLoaded.insert(sprite);
+#endif
 					++spritesLoaded;
 					// Start loading the next image in the queue, if any.
 					lock_guard lock(imageQueueMutex);
@@ -147,7 +208,10 @@ void SpriteLoadManager::Init(TaskQueue &queue, map<string, shared_ptr<ImageSet>>
 		imageSet->ValidateFrames();
 		// Keep track of which images should use deferred loading.
 		if(IsDeferredFolder(name))
+		{
+			lock_guard lock(deferredMutex);
 			deferred[SpriteSet::Get(name)] = imageSet;
+		}
 		lock_guard lock(imageQueueMutex);
 		imageQueue.push(std::move(imageSet));
 		++totalSprites;
@@ -208,6 +272,7 @@ void SpriteLoadManager::LoadSprite(TaskQueue &queue, const shared_ptr<ImageSet> 
 
 bool SpriteLoadManager::IsDeferred(const Sprite *sprite)
 {
+	lock_guard lock(deferredMutex);
 	return deferred.contains(sprite);
 }
 
@@ -222,13 +287,24 @@ void SpriteLoadManager::LoadDeferred(TaskQueue &queue, const Drawable &drawable)
 
 void SpriteLoadManager::LoadDeferred(TaskQueue &queue, const Sprite *sprite)
 {
+#ifdef ES_VITA
+	(void)queue;
+	(void)sprite;
+	return;
+#else
 	// Make sure this sprite actually is one that uses deferred loading.
-	auto dit = deferred.find(sprite);
-	if(!sprite || dit == deferred.end())
+	if(!sprite)
 		return;
 
+	shared_ptr<ImageSet> image;
+	{
+		lock_guard lock(deferredMutex);
+		auto dit = deferred.find(sprite);
+		if(dit == deferred.end())
+			return;
+		image = dit->second;
+	}
 	const string &name = sprite->Name();
-	const shared_ptr<ImageSet> &image = dit->second;
 	if(name.starts_with("land/"))
 		LoadLandscape(queue, sprite, image);
 	else if(name.starts_with("thumbnail/") || name.starts_with("outfit/"))
@@ -237,12 +313,16 @@ void SpriteLoadManager::LoadDeferred(TaskQueue &queue, const Sprite *sprite)
 		LoadStellarObject(queue, sprite, image);
 	else if(name.starts_with("scene/"))
 		LoadScene(queue, sprite, image);
+#endif
 }
 
 
 
 void SpriteLoadManager::CullOldImages(TaskQueue &queue)
 {
+#ifdef ES_VITA
+	(void)queue;
+#else
 	auto Cull = [&queue](map<const Sprite *, int> &loadedSprites) -> void {
 		for(auto it = loadedSprites.begin(); it != loadedSprites.end(); )
 		{
@@ -263,7 +343,61 @@ void SpriteLoadManager::CullOldImages(TaskQueue &queue)
 	for(const Sprite *sprite : loadedScenes)
 		UnloadSprite(queue, sprite);
 	loadedScenes.clear();
+#endif
 }
+
+
+
+#ifdef ES_VITA
+void SpriteLoadManager::LoadOnDemand(const Sprite *sprite)
+{
+	if(!sprite)
+		return;
+
+	if(!dimensionsLoaded.contains(sprite))
+		return;
+
+	auto resident = residentSprites.find(sprite);
+	if(sprite->IsLoaded())
+	{
+		if(resident != residentSprites.end())
+			resident->second.lastUsedFrame = currentFrame;
+		return;
+	}
+	if(preventSpriteUpload)
+		return;
+
+	shared_ptr<ImageSet> image;
+	{
+		lock_guard lock(deferredMutex);
+		auto it = deferred.find(sprite);
+		if(it == deferred.end())
+			return;
+		image = it->second;
+	}
+
+	EvictUnusedSprites(EstimateTextureBytes(sprite));
+	image->Load();
+	Sprite *mutableSprite = SpriteSet::Modify(sprite->Name());
+	image->Upload(mutableSprite, true);
+
+	const size_t bytes = mutableSprite->MemoryUsage();
+	if(bytes)
+	{
+		EvictUnusedSprites(bytes, sprite);
+		residentSprites[sprite] = {bytes, currentFrame};
+		residentTextureBytes += bytes;
+	}
+}
+
+
+
+void SpriteLoadManager::EndFrame()
+{
+	++currentFrame;
+	EvictUnusedSprites(0);
+}
+#endif
 
 
 

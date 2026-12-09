@@ -17,6 +17,9 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 
 #include "Logger.h"
 #include "Screen.h"
+#ifdef ES_VITA
+#include "image/SpriteLoadManager.h"
+#endif
 #include <SDL_video.h>
 
 #ifdef _WIN32
@@ -435,6 +438,9 @@ void GameWindow::Step()
 	sceKernelPowerTick(SCE_KERNEL_POWER_TICK_DEFAULT);
 #endif
 	SDL_GL_SwapWindow(mainWindow);
+#ifdef ES_VITA
+	SpriteLoadManager::EndFrame();
+#endif
 }
 
 

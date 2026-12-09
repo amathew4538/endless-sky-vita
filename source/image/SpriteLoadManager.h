@@ -35,6 +35,10 @@ public:
 	static void PreventSpriteUpload();
 	static void FindDeferredFolders();
 	static double Progress();
+#ifdef ES_VITA
+	static void LoadOnDemand(const Sprite *sprite);
+	static void EndFrame();
+#endif
 
 	// Load an individual sprite in full.
 	static void LoadSprite(TaskQueue &queue, const std::shared_ptr<ImageSet> &image);
