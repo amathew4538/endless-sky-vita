@@ -27,7 +27,9 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 #include <jpeglib.h>
 #include <png.h>
 
+#include <algorithm>
 #include <cmath>
+#include <csetjmp>
 #include <memory>
 #include <set>
 #include <stdexcept>
@@ -57,6 +59,17 @@ namespace {
 
 	bool ReadPNG(const filesystem::path &path, ImageBuffer &buffer, int frame, bool onlyDimensions);
 	bool ReadJPG(const filesystem::path &path, ImageBuffer &buffer, int frame, bool onlyDimensions);
+	struct JpegErrorState {
+		jpeg_error_mgr manager;
+		jmp_buf jumpBuffer;
+		char message[JMSG_LENGTH_MAX]{};
+	};
+	void JpegErrorExit(j_common_ptr info)
+	{
+		auto *error = reinterpret_cast<JpegErrorState *>(info->err);
+		(*info->err->format_message)(info, error->message);
+		longjmp(error->jumpBuffer, 1);
+	}
 #ifndef ES_VITA
 	int ReadAVIF(const filesystem::path &path, ImageBuffer &buffer, int frame, bool alphaPreMultiplied,
 		bool onlyDimensions);
@@ -114,6 +127,14 @@ void ImageBuffer::Allocate(int width, int height)
 		return;
 
 	pixels = new uint32_t[width * height * frames];
+	this->width = width;
+	this->height = height;
+}
+
+
+
+void ImageBuffer::SetDimensions(int width, int height)
+{
 	this->width = width;
 	this->height = height;
 }
@@ -309,6 +330,7 @@ namespace {
 
 		if(onlyDimensions)
 		{
+			buffer.SetDimensions(width, height);
 			png_destroy_read_struct(&png, &info, nullptr);
 			return true;
 		}
@@ -376,30 +398,71 @@ namespace {
 		if(data.empty())
 			return false;
 
-		jpeg_decompress_struct cinfo{};
-		jpeg_error_mgr jerr{};
-		cinfo.err = jpeg_std_error(&jerr);
+		auto cinfo = make_unique<jpeg_decompress_struct>();
+		*cinfo = {};
+		auto error = make_unique<JpegErrorState>();
+		cinfo->err = jpeg_std_error(&error->manager);
+		error->manager.error_exit = JpegErrorExit;
+		volatile bool created = false;
+		if(setjmp(error->jumpBuffer))
+		{
+			if(created)
+				jpeg_destroy_decompress(cinfo.get());
+			Logger::Log("Failed to decode JPEG \"" + path.string() + "\": " + error->message,
+				Logger::Level::WARNING);
+			return false;
+		}
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wold-style-cast"
-		jpeg_create_decompress(&cinfo);
+		jpeg_create_decompress(cinfo.get());
 #pragma GCC diagnostic pop
+		created = true;
 
-		jpeg_mem_src(&cinfo, reinterpret_cast<const unsigned char *>(data.data()), data.size());
-		jpeg_read_header(&cinfo, true);
-		cinfo.out_color_space = JCS_EXT_RGBA;
+		jpeg_mem_src(cinfo.get(), reinterpret_cast<const unsigned char *>(data.data()), data.size());
+		if(jpeg_read_header(cinfo.get(), true) != JPEG_HEADER_OK)
+		{
+			jpeg_destroy_decompress(cinfo.get());
+			return false;
+		}
+		int width = static_cast<int>(cinfo->image_width);
+		int height = static_cast<int>(cinfo->image_height);
+		if(!width || !height)
+		{
+			jpeg_destroy_decompress(cinfo.get());
+			return false;
+		}
+		if(onlyDimensions)
+		{
+			buffer.SetDimensions(width, height);
+			jpeg_destroy_decompress(cinfo.get());
+			return true;
+		}
 
-		// MAYBE: Reading in lots of images in a 32-bit process gets really hairy using the standard approach due to
-		// contiguous memory layout requirements. Investigate using an iterative loading scheme for large images.
-		jpeg_start_decompress(&cinfo);
-		int width = static_cast<int>(cinfo.image_width);
-		int height = static_cast<int>(cinfo.image_height);
+		cinfo->out_color_space = JCS_EXT_RGBA;
+#ifdef ES_VITA
+		constexpr uint64_t MAX_DECODE_PIXELS = 16 * 1024 * 1024 / sizeof(uint32_t);
+		const uint64_t totalPixels = static_cast<uint64_t>(width) * height * max(1, buffer.Frames());
+		unsigned scaleDenominator = 1;
+		while(scaleDenominator < 8
+			&& totalPixels > MAX_DECODE_PIXELS * scaleDenominator * scaleDenominator)
+			scaleDenominator *= 2;
+		cinfo->scale_num = 1;
+		cinfo->scale_denom = scaleDenominator;
+#endif
+		if(!jpeg_start_decompress(cinfo.get()))
+		{
+			jpeg_destroy_decompress(cinfo.get());
+			return false;
+		}
+		width = static_cast<int>(cinfo->output_width);
+		height = static_cast<int>(cinfo->output_height);
 		// If the buffer is not yet allocated, allocate it.
 		try {
 			buffer.Allocate(width, height);
 		}
 		catch(const bad_alloc &)
 		{
-			jpeg_destroy_decompress(&cinfo);
+			jpeg_destroy_decompress(cinfo.get());
 			const string message = "Failed to allocate contiguous memory for \"" + path.string() + "\"";
 			Logger::Log(message, Logger::Level::ERROR);
 			throw runtime_error(message);
@@ -407,7 +470,7 @@ namespace {
 		// Make sure this frame's dimensions are valid.
 		if(!width || !height || width != buffer.Width() || height != buffer.Height())
 		{
-			jpeg_destroy_decompress(&cinfo);
+			jpeg_destroy_decompress(cinfo.get());
 			string message = "Skipped processing \"" + path.string() + "\":\t\tAll image frames must have equal ";
 			if(width && width != buffer.Width())
 				Logger::Log(message + "width: expected " + to_string(buffer.Width())
@@ -417,22 +480,18 @@ namespace {
 					+ " but was " + to_string(height), Logger::Level::WARNING);
 			return false;
 		}
-		if(onlyDimensions)
+		while(cinfo->output_scanline < cinfo->output_height)
 		{
-			jpeg_destroy_decompress(&cinfo);
-			return true;
+			JSAMPROW row = reinterpret_cast<JSAMPLE *>(buffer.Begin(cinfo->output_scanline, frame));
+			if(!jpeg_read_scanlines(cinfo.get(), &row, 1))
+			{
+				jpeg_destroy_decompress(cinfo.get());
+				return false;
+			}
 		}
 
-		// Read the file.
-		vector<JSAMPLE *> rows(height, nullptr);
-		for(int y = 0; y < height; ++y)
-			rows[y] = reinterpret_cast<JSAMPLE *>(buffer.Begin(y, frame));
-
-		while(height)
-			height -= static_cast<int>(jpeg_read_scanlines(&cinfo, &rows.front() + cinfo.output_scanline, height));
-
-		jpeg_finish_decompress(&cinfo);
-		jpeg_destroy_decompress(&cinfo);
+		jpeg_finish_decompress(cinfo.get());
+		jpeg_destroy_decompress(cinfo.get());
 
 		return true;
 	}
