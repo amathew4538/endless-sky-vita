@@ -20,11 +20,13 @@ resources are copied from the read-only application package to
 The display is fixed at 960x544. Vita loads image dimensions at startup, then
 decodes/uploads sprites when first drawn and keeps a 48 MiB least-recently-used
 texture cache. Individual textures are reduced to at most 16 MiB if needed to
-fit Vita limits. `@2x` textures are ignored. WAV effects are decoded when first
-played and inactive samples are evicted to keep the audio cache near 8 MiB;
-currently playing sounds are retained until playback ends. AVIF images and FLAC
-music are not decoded by this target; the game assets use PNG/JPEG images and
-MP3/WAV audio.
+fit Vita limits. JPEG decoding scales large sprite sets before allocating their
+pixel buffers, targeting a 16 MiB limit across all frames while retaining the
+original sprite dimensions. `@2x` textures are ignored. WAV effects are decoded
+when first played and inactive samples are evicted to keep the audio cache near
+8 MiB; currently playing sounds are retained until playback ends. AVIF images
+and FLAC music are not decoded by this target; the game assets use PNG/JPEG
+images and MP3/WAV audio.
 
 vitaGL's GLES 2 path does not provide the desktop texture-array upload used by
 the renderer. Vita sprite frames are therefore packed vertically into regular

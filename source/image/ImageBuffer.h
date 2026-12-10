@@ -51,6 +51,8 @@ public:
 	// Allocate the internal buffer. This must only be called once for each
 	// image buffer; subsequent calls will be ignored.
 	void Allocate(int width, int height);
+	// Record dimensions without allocating pixel data.
+	void SetDimensions(int width, int height);
 
 	int Width() const;
 	int Height() const;

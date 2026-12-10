@@ -182,8 +182,16 @@ void Sprite::AddFrames(ImageBuffer &buffer1x, ImageBuffer &buffer2x, bool noRedu
 	// and its number of frames. ImageSet should ensure that either 1x
 	// and 2x buffers contain the same number of frames, or the 2x buffer
 	// is empty.
+#ifdef ES_VITA
+	if(!HasDimensions())
+	{
+		width = buffer1x.Width();
+		height = buffer1x.Height();
+	}
+#else
 	width = buffer1x.Width();
 	height = buffer1x.Height();
+#endif
 	frames = buffer1x.Frames();
 	// Do nothing else if the buffer is empty.
 	// (The buffer can be empty yet still have a width and height if uploading is disabled.)
