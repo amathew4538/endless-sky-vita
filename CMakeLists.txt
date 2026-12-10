@@ -407,24 +407,16 @@ endif()
 # Convert and package the Vita executable, including the resources copied to ux0:data on first launch.
 if(ES_VITA)
 	vita_create_self("endless-sky.self" EndlessSky)
-	file(GLOB_RECURSE VITA_RESOURCES CONFIGURE_DEPENDS
-		"${CMAKE_CURRENT_SOURCE_DIR}/data/*"
-		"${CMAKE_CURRENT_SOURCE_DIR}/images/*"
-		"${CMAKE_CURRENT_SOURCE_DIR}/shaders/*"
-		"${CMAKE_CURRENT_SOURCE_DIR}/sounds/*")
-	list(FILTER VITA_RESOURCES EXCLUDE REGEX "/\\.DS_Store$")
-	list(APPEND VITA_RESOURCES "${CMAKE_CURRENT_SOURCE_DIR}/credits.txt")
-	set(VITA_VPK_FILES)
-	foreach(RESOURCE IN LISTS VITA_RESOURCES)
-		file(RELATIVE_PATH RESOURCE_DESTINATION "${CMAKE_CURRENT_SOURCE_DIR}" "${RESOURCE}")
-		list(APPEND VITA_VPK_FILES FILE "${RESOURCE}" "${RESOURCE_DESTINATION}")
-	endforeach()
 	set(VITA_MKSFOEX_FLAGS "-d ATTRIBUTE2=12")
 	vita_create_vpk("endless-sky.vpk" "${VITA_TITLEID}"
 		"${CMAKE_CURRENT_BINARY_DIR}/endless-sky.self"
 		VERSION "${VITA_VERSION}"
 		NAME "Endless Sky"
-		${VITA_VPK_FILES})
+		FILE "${CMAKE_CURRENT_SOURCE_DIR}/data" "data"
+		FILE "${CMAKE_CURRENT_SOURCE_DIR}/images/vita" "images"
+		FILE "${CMAKE_CURRENT_SOURCE_DIR}/shaders" "shaders"
+		FILE "${CMAKE_CURRENT_SOURCE_DIR}/sounds" "sounds"
+		FILE "${CMAKE_CURRENT_SOURCE_DIR}/credits.txt" "credits.txt")
 endif()
 
 # Copy the MinGW runtime DLLs if necessary.

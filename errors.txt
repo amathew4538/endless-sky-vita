@@ -1,0 +1,40 @@
+1973-11-09 02:01:16 | I | MEMORY [main entered] USER_RW: 235 MiB free, CDRAM: 112 MiB free, PHYCONT: 26 MiB free, VGL RAM: 0/0 MiB, VGL VRAM: 0/0 MiB
+1973-11-09 02:01:16 | I | CHECKPOINT: Main entered, logging working
+1973-11-09 02:01:16 | I | CHECKPOINT: Parsing Args
+1973-11-09 02:01:16 | I | CHECKPOINT: Files::Init starting
+1973-11-09 02:01:16 | I | CHECKPOINT: Files::Init completed
+1973-11-09 02:01:16 | I | MEMORY [files initialized] USER_RW: 235 MiB free, CDRAM: 112 MiB free, PHYCONT: 26 MiB free, VGL RAM: 0/0 MiB, VGL VRAM: 0/0 MiB
+1973-11-09 02:01:16 | I | Logger session beginning. Game version: 0.11.5.0-alpha. Detected operating system version: PlayStation Vita.
+1973-11-09 02:01:16 | I | CHECKPOINT: Logger session started
+1973-11-09 02:01:16 | I | CHECKPOINT: GameData::BeginLoad returned
+1973-11-09 02:01:16 | I | MEMORY [game data loaded] USER_RW: 235 MiB free, CDRAM: 112 MiB free, PHYCONT: 26 MiB free, VGL RAM: 0/0 MiB, VGL VRAM: 0/0 MiB
+1973-11-09 02:01:16 | I | CHECKPOINT: About to initialize GameWindow
+1973-11-09 02:01:16 | I | VITA: Initializing SDL
+1970-01-01 00:39:45 | I | VITA: SDL initialized successfully
+1970-01-01 00:39:45 | I | VITA: Window created
+1970-01-01 00:39:45 | I | Creating OpenGL context
+1970-01-01 00:39:45 | I | OpenGL context created
+1970-01-01 00:39:45 | I | Game window created successfully. Renderer: Rinnegatamante SGX543MP4+. OpenGL: OpenGL ES 2.0 VitaGL. GLSL: 1.00 ES.
+1970-01-01 00:39:45 | I | CHECKPOINT: GameWindow initialized
+1970-01-01 00:39:45 | I | MEMORY [game window initialized] USER_RW: 35 MiB free, CDRAM: 0 MiB free, PHYCONT: 0 MiB free, VGL RAM: 0/200 MiB, VGL VRAM: 0/112 MiB
+1970-01-01 00:39:46 | I | Compiling shader: /* batch.vert
+1970-01-01 00:39:47 | I | Compiling shader: /* fill.vert
+1970-01-01 00:39:48 | I | Compiling shader: /* fog.vert
+1970-01-01 00:39:48 | I | Compiling shader: /* font.vert
+1970-01-01 00:39:49 | I | Compiling shader: /* line.vert
+1970-01-01 00:39:50 | I | Compiling shader: /* outline.vert
+1970-01-01 00:39:52 | I | Compiling shader: /* pointer.vert
+1970-01-01 00:39:52 | I | Compiling shader: /* renderBuffer.vert
+1970-01-01 00:39:53 | I | Compiling shader: /* ring.vert
+1970-01-01 00:39:53 | I | Compiling shader: /* sprite.vert
+1970-01-01 00:39:54 | I | Compiling shader: /* starfield.vert
+1970-01-01 00:39:54 | I | MEMORY [after loading image: app0:/images/font/ubuntu14r.png] USER_RW: 35 MiB free, CDRAM: 0 MiB free, PHYCONT: 0 MiB free, VGL RAM: 0/200 MiB, VGL VRAM: 0/112 MiB
+1970-01-01 00:39:54 | I | MEMORY [after loading image: app0:/images/font/ubuntu18r.png] USER_RW: 35 MiB free, CDRAM: 0 MiB free, PHYCONT: 0 MiB free, VGL RAM: 0/200 MiB, VGL VRAM: 0/112 MiB
+1970-01-01 00:39:54 | I | MEMORY [pre-audio initialize] USER_RW: 35 MiB free, CDRAM: 0 MiB free, PHYCONT: 0 MiB free, VGL RAM: 0/200 MiB, VGL VRAM: 0/112 MiB
+1970-01-01 00:39:54 | I | MEMORY [audio initialized] USER_RW: 35 MiB free, CDRAM: 0 MiB free, PHYCONT: 0 MiB free, VGL RAM: 0/200 MiB, VGL VRAM: 0/112 MiB
+1970-01-01 00:39:56 | W | Failed to read image data for "effect/leak big" frame #0.
+1970-01-01 00:40:00 | W | Failed to read image data for "map/black hole 6" frame #0.
+1970-01-01 00:40:01 | W | Failed to read image data for "outfit/ka'het ravager beam" frame #0.
+1970-01-01 00:40:07 | W | Failed to read image data for "star/k0-old" frame #0.
+1970-01-01 00:40:07 | E | Failed to allocate contiguous memory for "app0:/images/star/smoke ring+0.jpg"
+1970-01-01 00:40:07 | E | Failed to allocate contiguous memory for "app0:/images/star/smoke ring+0.jpg"

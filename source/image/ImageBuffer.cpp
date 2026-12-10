@@ -18,6 +18,8 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 #include "../Files.h"
 #include "ImageFileData.h"
 #include "../Logger.h"
+#include <charconv>
+#include <string>
 
 #ifndef ES_VITA
 #include <avif/avif.h>
@@ -298,7 +300,19 @@ namespace {
 		png_read_info(png, info);
 		int width = static_cast<int>(png_get_image_width(png, info));
 		int height = static_cast<int>(png_get_image_height(png, info));
-		// If the buffer is not yet allocated, allocate it.
+
+		if(width <= 0 || height <= 0)
+		{
+			png_destroy_read_struct(&png, &info, nullptr);
+			return false;
+		}
+
+		if(onlyDimensions)
+		{
+			png_destroy_read_struct(&png, &info, nullptr);
+			return true;
+		}
+
 		try {
 			buffer.Allocate(width, height);
 		}
@@ -308,25 +322,6 @@ namespace {
 			const string message = "Failed to allocate contiguous memory for \"" + path.string() + "\"";
 			Logger::Log(message, Logger::Level::ERROR);
 			throw runtime_error(message);
-		}
-		// Make sure this frame's dimensions are valid.
-		if(!width || !height || width != buffer.Width() || height != buffer.Height())
-		{
-			png_destroy_read_struct(&png, &info, nullptr);
-			string message = "Skipped processing \"" + path.string() + "\":\n\tAll image frames must have equal ";
-			if(width && width != buffer.Width())
-				Logger::Log(message + "width: expected " + to_string(buffer.Width())
-					+ " but was " + to_string(width), Logger::Level::WARNING);
-			if(height && height != buffer.Height())
-				Logger::Log(message + "height: expected " + to_string(buffer.Height())
-					+ " but was " + to_string(height), Logger::Level::WARNING);
-			return false;
-		}
-		if(onlyDimensions)
-		{
-			// Clean up. The file will be closed automatically.
-			png_destroy_read_struct(&png, &info, nullptr);
-			return true;
 		}
 
 		// Adjust settings to make sure the result will be an RGBA file.
@@ -364,6 +359,8 @@ namespace {
 			rows[y] = reinterpret_cast<png_byte *>(buffer.Begin(y, frame));
 
 		png_read_image(png, &rows.front());
+
+		Logger::LogVitaMemory(("after loading image: " + path.string()).c_str());
 
 		// Clean up. The file will be closed automatically.
 		png_destroy_read_struct(&png, &info, nullptr);

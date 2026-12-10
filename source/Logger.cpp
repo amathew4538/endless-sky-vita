@@ -21,7 +21,9 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 #ifdef _WIN32
 #include "windows/WinVersion.h"
 #elif defined(ES_VITA)
+#include <vitaGL.h>
 #include <psp2/kernel/clib.h>
+#include <psp2/kernel/sysmem.h>
 #else
 #include <sys/utsname.h>
 #endif
@@ -91,4 +93,34 @@ void Logger::Log(const string &message, Level level)
 	// Perform additional logging through callback if any is registered.
 	if(logCallback)
 		logCallback(formatted, level);
+}
+
+void Logger::LogVitaMemory(const char *where)
+{
+	#ifdef ES_VITA
+	SceKernelFreeMemorySizeInfo info{};
+    info.size = sizeof(info);
+
+    int result = sceKernelGetFreeMemorySize(&info);
+    if(result < 0)
+    {
+		Log(
+			"Memory query failed: " + to_string(result),
+            Level::WARNING
+        );
+        return;
+    }
+
+    constexpr unsigned int MiB = 1024u * 1024u;
+
+    Log(
+		string("MEMORY [") + where + "] "
+        + "USER_RW: " + to_string(info.size_user / MiB) + " MiB free, "
+        + "CDRAM: " + to_string(info.size_cdram / MiB) + " MiB free, "
+        + "PHYCONT: " + to_string(info.size_phycont / MiB) + " MiB free, "
+		+ "VGL RAM: " + to_string(vglMemFree(VGL_MEM_RAM) / MiB) + "/" + to_string(vglMemTotal(VGL_MEM_RAM) / MiB) + " MiB, "
+		+ "VGL VRAM: " + to_string(vglMemFree(VGL_MEM_VRAM) / MiB) + "/" + to_string(vglMemTotal(VGL_MEM_VRAM) / MiB) + " MiB",
+        Level::INFO
+    );
+	#endif
 }
